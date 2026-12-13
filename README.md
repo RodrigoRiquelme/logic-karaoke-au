@@ -37,3 +37,7 @@ whether Logic can accept incoming network connections — allow it.
 
 Supports standard LRC, multiple timestamps per line, `[offset:]`, `[ti:]`, `[ar:]`, and enhanced word tags
 (`<mm:ss.xx>word`) for word-by-word highlighting.
+
+## License
+Copyright © 2026 Rodrigo Riquelme. Released under the [GNU AGPLv3](LICENSE).
+Built with [JUCE](https://juce.com), used under its AGPLv3 open-source license.
