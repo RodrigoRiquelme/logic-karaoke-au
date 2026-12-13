@@ -37,7 +37,7 @@ Tick **Playlist** (top-right) to build one LRC out of several songs:
 - **Shift** (the offset slider) moves only the song under the playhead and writes it into the LRC.
   **Ripple** moves the following songs too. **Undo** / Cmd+Z reverts edits.
 - **Rename** (or click the song name, top-left) sets the real title shown in the header.
-- **Tap Sync** retimes just the current song. **Save .lrc** exports the whole playlist; loading it again restores the songs.
+- **Tap Sync** retimes just the current song (stopping early keeps the untapped lines). With plain text pasted, it adds a new song at the playhead. **Save .lrc** exports the whole playlist; loading it again restores the songs.
 
 ## iPad / iPhone view
 With **Remote** ticked (top-left of the plugin), open the address shown (e.g. `http://192.168.1.20:8765`)

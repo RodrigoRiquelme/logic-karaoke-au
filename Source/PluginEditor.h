@@ -53,6 +53,7 @@ private:
     int sectionIdx_ = -1;
     bool sectionEditPushed_ = false;
     int tapSectionIdx_ = -1;
+    double tapNewSongAt_ = -1.0;  // playlist: lyric time where a plain-text Tap Sync song starts
     juce::String tapBaseText_;
 
     void setPlaylistMode (bool on);

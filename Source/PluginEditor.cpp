@@ -164,7 +164,7 @@ bool KaraokeEditor::keyPressed (const juce::KeyPress& key)
     {
         if (key == juce::KeyPress::spaceKey || key == juce::KeyPress::returnKey) { doTap(); return true; }
         if (key == juce::KeyPress::backspaceKey) { recorder_.undo(); refreshButtons(); return true; }
-        if (key == juce::KeyPress::escapeKey) { recorder_.cancel(); tapSectionIdx_ = -1; refreshButtons(); return true; }
+        if (key == juce::KeyPress::escapeKey) { recorder_.cancel(); tapSectionIdx_ = -1; tapNewSongAt_ = -1.0; refreshButtons(); return true; }
     }
     if (proc_.isPlaylistMode() && key == juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0))
     {
@@ -436,7 +436,8 @@ void KaraokeEditor::ingestText (const juce::String& text, const juce::String& so
     {
         plainText_ = text;
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "No timestamps found",
-            source + " has no [mm:ss.xx] timestamps. Press \"Tap Sync\", play the song in Logic and tap each line.");
+            source + " has no [mm:ss.xx] timestamps. Press \"Tap Sync\", play the song in Logic and tap each line."
+                + (proc_.isPlaylistMode() ? "\n\nPlaylist mode: it will be added as a new song starting where you press Tap Sync." : ""));
     }
     refreshButtons();
 }
@@ -477,14 +478,58 @@ void KaraokeEditor::toggleTapSync()
 {
     if (recorder_.isActive())
     {
-        if (recorder_.nextIndex() > 0 && tapSectionIdx_ >= 0)
+        if (recorder_.nextIndex() > 0 && tapNewSongAt_ >= 0.0)
         {
-            // Playlist: replace only the tapped song's lines (times converted to the lyric timeline).
-            auto lines = recorder_.result().lines;
-            for (auto& l : lines) l.time = proc_.hostToLyricTime (l.time);
-            pushUndo (tapBaseText_);
-            setLyricsFrom (karaoke::replaceSectionLines (karaoke::parseLrc (tapBaseText_.toStdString()), tapSectionIdx_, lines));
-            rebaseSection();
+            // Playlist + plain text: the tapped lines become a new song starting where Tap Sync began.
+            const double at = tapNewSongAt_;
+            karaoke::Lyrics song;
+            for (auto l : recorder_.result().lines)
+            {
+                l.time = juce::jmax (0.0, proc_.hostToLyricTime (l.time) - at);
+                song.lines.push_back (l);
+            }
+            const auto secs = karaoke::findSections (proc_.model().lyrics());
+            plainText_.clear();
+            commitInsert (song, at, "Song " + std::to_string (secs.size() + 1), -1);
+        }
+        else if (recorder_.nextIndex() > 0 && tapSectionIdx_ >= 0)
+        {
+            // Playlist: retime only this song. Untapped lines are kept (see applySectionTaps).
+            std::vector<double> taps;
+            for (const auto& l : recorder_.result().lines)
+                taps.push_back (proc_.hostToLyricTime (l.time));
+            const int idx = tapSectionIdx_;
+            const auto retimed = karaoke::applySectionTaps (karaoke::parseLrc (tapBaseText_.toStdString()), idx, taps);
+            const double overlap = karaoke::sectionOverlap (retimed, idx);
+            const auto baseText = tapBaseText_;
+
+            auto finish = [this, baseText] (const karaoke::Lyrics& l)
+            {
+                pushUndo (baseText);
+                setLyricsFrom (l);
+                rebaseSection();
+                refreshButtons();
+            };
+
+            if (overlap <= 0.0)
+            {
+                finish (retimed);
+            }
+            else
+            {
+                juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                                  .withIconType (juce::MessageBoxIconType::WarningIcon)
+                                                  .withTitle ("Songs overlap")
+                                                  .withMessage ("The retimed song runs " + juce::String (overlap, 1)
+                                                                + " s into the next one. Push the following songs later?")
+                                                  .withButton ("Push later songs")
+                                                  .withButton ("Keep overlap"),
+                    [safe = juce::Component::SafePointer<KaraokeEditor> (this), retimed, idx, overlap, finish] (int result)
+                    {
+                        if (safe == nullptr) return;
+                        finish (result == 1 ? karaoke::shiftSection (retimed, idx + 1, overlap, true) : retimed);
+                    });
+            }
         }
         else if (recorder_.nextIndex() > 0)
         {
@@ -497,21 +542,25 @@ void KaraokeEditor::toggleTapSync()
         }
         recorder_.cancel();
         tapSectionIdx_ = -1;
+        tapNewSongAt_ = -1.0;
     }
     else
     {
         juce::String source = plainText_;
         tapSectionIdx_ = -1;
-        if (proc_.isPlaylistMode() && source.isEmpty())
+        tapNewSongAt_ = -1.0;
+        if (proc_.isPlaylistMode() && source.isNotEmpty())
+        {
+            tapNewSongAt_ = proc_.lyricTimeNow();  // plain text in a playlist = new song here
+        }
+        else if (proc_.isPlaylistMode())
         {
             const auto& lyr = proc_.model().lyrics();
-            const auto secs = karaoke::findSections (lyr);
             const int idx = currentSectionIndex();
             if (idx >= 0)
             {
-                for (int i = secs[(size_t) idx].first; i < secs[(size_t) idx].end; ++i)
-                    if (! karaoke::isHeaderText (lyr.lines[(size_t) i].text))
-                        source << juce::String::fromUTF8 (lyr.lines[(size_t) i].text.c_str()) << "\n";
+                for (const int i : karaoke::sectionTapTargets (lyr, idx))
+                    source << juce::String::fromUTF8 (lyr.lines[(size_t) i].text.c_str()) << "\n";
                 tapSectionIdx_ = idx;
                 tapBaseText_ = proc_.getLrcText();
             }

@@ -234,6 +234,43 @@ static void testPlaylist()
     CHECK (rn0.lines.size() == pushed.lyrics.lines.size() + 1);
     CHECK (renameSection (pushed.lyrics, 1, "  ").lines[ps[1].first].text == pushed.lyrics.lines[ps[1].first].text);
     CHECK (renameSection (pushed.lyrics, 8, "x").lines.size() == pushed.lyrics.lines.size());
+
+    // Tap sync on one section
+    const auto pl = parseLrc ("[00:00.00]" + N + " A " + N + "\n[00:01.00]a1\n[00:02.00]\n[00:03.00]<00:03.00>a2 <00:03.50>w\n[00:05.00]a3\n"
+                              "[00:20.00]" + N + " B " + N + "\n[00:21.00]b1");
+    const auto tg = sectionTapTargets (pl, 0);
+    CHECK (tg.size() == 3 && tg[0] == 1 && tg[1] == 3 && tg[2] == 4);
+    CHECK (sectionTapTargets (pl, 5).empty());
+
+    // All lines tapped; blank line follows its previous line; words move with the line
+    auto full = applySectionTaps (pl, 0, { 2.0, 6.0, 8.0 });
+    auto fs = findSections (full);
+    CHECK (full.lines.size() == pl.lines.size());
+    CHECK (near (full.lines[0].time, 0.0) && headerTitle (full.lines[0].text) == "A");
+    CHECK (near (full.lines[1].time, 2.0) && near (full.lines[2].time, 3.0));  // blank: +1 like a1
+    CHECK (near (full.lines[3].time, 6.0) && near (full.lines[3].words[1].time, 6.5));
+    CHECK (near (full.lines[4].time, 8.0));
+    CHECK (near (fs[1].start, 20.0));  // other song untouched
+
+    // Stopped early: untapped lines are kept (old times when already after the last tap)
+    auto part = applySectionTaps (pl, 0, { 0.5 });
+    CHECK (part.lines.size() == pl.lines.size());
+    CHECK (near (part.lines[1].time, 0.5) && near (part.lines[3].time, 3.0) && near (part.lines[4].time, 5.0));
+
+    // Stopped early with the last tap past old times: remaining lines pushed after it, spacing kept
+    auto late = applySectionTaps (pl, 0, { 4.0 });
+    CHECK (near (late.lines[3].time, 4.5) && near (late.lines[4].time, 6.5));
+    CHECK (late.lines[3].text == "a2 w" && late.lines[4].text == "a3");
+
+    // Invalid input leaves lyrics unchanged
+    CHECK (applySectionTaps (pl, 0, {}).lines[1].time == pl.lines[1].time);
+    CHECK (applySectionTaps (pl, 9, { 1.0 }).lines.size() == pl.lines.size());
+
+    // Overlap with the next song
+    CHECK (sectionOverlap (pl, 0) == 0.0);
+    CHECK (near (sectionOverlap (applySectionTaps (pl, 0, { 2.0, 10.0, 19.5 }), 0), 0.5));
+    CHECK (sectionOverlap (pl, 1) == 0.0);
+    CHECK (sectionOverlap (pl, -1) == 0.0);
 }
 
 int main()

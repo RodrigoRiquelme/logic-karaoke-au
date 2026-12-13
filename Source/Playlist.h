@@ -57,4 +57,17 @@ Lyrics replaceSectionLines (const Lyrics& lyrics, int sectionIndex, const std::v
 /** Sets a section's title (adds a header at its start if it had none). Empty title is ignored. */
 Lyrics renameSection (const Lyrics& lyrics, int sectionIndex, const std::string& title);
 
+/** Tap targets of a section: indices of its non-header, non-blank lines, in order. */
+std::vector<int> sectionTapTargets (const Lyrics& lyrics, int sectionIndex);
+
+/**
+ * Applies tap times to a section's tap targets. Tapped lines move to their tap time (word timings move with
+ * them). Untapped lines keep their spacing, pushed later only if needed to stay after the last tap.
+ * Blank lines follow the line before them. The header and other sections are untouched.
+ */
+Lyrics applySectionTaps (const Lyrics& lyrics, int sectionIndex, const std::vector<double>& tapTimes);
+
+/** Seconds the section runs into the next one (end + 1 s gap - next start), or 0. */
+double sectionOverlap (const Lyrics& lyrics, int sectionIndex);
+
 } // namespace karaoke

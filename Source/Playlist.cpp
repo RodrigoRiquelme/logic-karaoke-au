@@ -213,4 +213,75 @@ Lyrics renameSection (const Lyrics& lyrics, int sectionIndex, const std::string&
     return out;
 }
 
+std::vector<int> sectionTapTargets (const Lyrics& lyrics, int sectionIndex)
+{
+    std::vector<int> out;
+    const auto secs = findSections (lyrics);
+    if (sectionIndex < 0 || sectionIndex >= (int) secs.size())
+        return out;
+    const auto& s = secs[(size_t) sectionIndex];
+    for (int i = s.first; i < s.end; ++i)
+    {
+        const auto& t = lyrics.lines[(size_t) i].text;
+        if (! isHeaderText (t) && ! trim (t).empty())
+            out.push_back (i);
+    }
+    return out;
+}
+
+Lyrics applySectionTaps (const Lyrics& lyrics, int sectionIndex, const std::vector<double>& tapTimes)
+{
+    const auto secs = findSections (lyrics);
+    const auto targets = sectionTapTargets (lyrics, sectionIndex);
+    if (targets.empty() || tapTimes.empty())
+        return lyrics;
+
+    Lyrics out = lyrics;
+    const auto& s = secs[(size_t) sectionIndex];
+    const size_t tapped = std::min (tapTimes.size(), targets.size());
+    const double lastTap = tapTimes[tapped - 1];
+
+    // Untapped lines keep their spacing; push them after the last tap only if they'd come before it.
+    double remainDelta = 0.0;
+    if (tapped < targets.size())
+        remainDelta = std::max (0.0, lastTap + 0.5 - lyrics.lines[(size_t) targets[tapped]].time);
+
+    // Pass 1: new time for every tap target.
+    std::vector<double> targetDelta (targets.size());
+    for (size_t k = 0; k < targets.size(); ++k)
+        targetDelta[k] = k < tapped ? tapTimes[k] - lyrics.lines[(size_t) targets[k]].time : remainDelta;
+
+    // Pass 2: shift lines. Blank lines follow the target before them but never pass the next target.
+    size_t k = 0;
+    double delta = targetDelta[0];  // blank lines before the first target
+    for (int i = s.first; i < s.end; ++i)
+    {
+        auto& line = out.lines[(size_t) i];
+        if (isHeaderText (line.text))
+            continue;
+        if (k < targets.size() && targets[k] == i)
+        {
+            delta = targetDelta[k++];
+            shiftLine (line, delta);
+            continue;
+        }
+        shiftLine (line, delta);
+        if (k < targets.size())
+        {
+            const double nextNew = lyrics.lines[(size_t) targets[k]].time + targetDelta[k];
+            line.time = std::min (line.time, nextNew);
+        }
+    }
+    sortLines (out);
+    return out;
+}
+
+double sectionOverlap (const Lyrics& lyrics, int sectionIndex)
+{
+    const auto secs = findSections (lyrics);
+    if (sectionIndex < 0 || sectionIndex + 1 >= (int) secs.size())
+        return 0.0;
+    return std::max (0.0, sectionEndTime (lyrics, secs[(size_t) sectionIndex]) + 1.0 - secs[(size_t) sectionIndex + 1].start);
+}
+
 } // namespace karaoke
