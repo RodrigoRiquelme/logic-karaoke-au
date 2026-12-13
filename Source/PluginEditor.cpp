@@ -582,6 +582,7 @@ void KaraokeEditor::toggleTapSync()
         tapNewSongAt_ = -1.0;
         tapFirstTarget_ = 0;
         tapFromMode_ = false;
+        view_.setTapAnchor ({});
         if (proc_.isPlaylistMode() && source.isNotEmpty())
         {
             tapNewSongAt_ = proc_.lyricTimeNow();  // plain text in a playlist = new song here
@@ -620,12 +621,18 @@ void KaraokeEditor::tapFromHere()
     const int idx = currentSectionIndex();
     if (idx < 0 || karaoke::sectionTapTargets (lyr, idx).empty()) return;
 
-    // Start at the line whose start is closest to the playhead, so parking just before a
-    // phrase picks that phrase (not the one still showing). Adjustable before the first tap.
+    // Start with the line AFTER the one showing: what you see in yellow stays as it is.
+    const int first = karaoke::tapStartAfterCurrent (lyr, idx, proc_.lyricTimeNow());
+    if (first < 0)
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Nothing to retime",
+            "The line showing is the last one of this song. Move the playhead back a little and try again.");
+        return;
+    }
     tapSectionIdx_ = idx;
     tapNewSongAt_ = -1.0;
     tapBaseText_ = proc_.getLrcText();
-    restartTapFrom (karaoke::nearestTapTarget (lyr, idx, proc_.lyricTimeNow()));
+    restartTapFrom (first);
     grabKeyboardFocus();
 }
 
@@ -642,6 +649,8 @@ void KaraokeEditor::restartTapFrom (int first)
 
     tapFirstTarget_ = first;
     tapFromMode_ = true;
+    view_.setTapAnchor (first > 0 ? juce::String::fromUTF8 (base.lines[(size_t) targets[(size_t) first - 1]].text.c_str())
+                                  : juce::String());
     recorder_.start (source.toStdString());
     refreshButtons();
 }

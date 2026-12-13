@@ -279,6 +279,12 @@ static void testPlaylist()
     CHECK (nearestTapTarget (pl, 0, 4.0) == 1 + 1);  // tie 3.0 / 5.0 -> later line
     CHECK (nearestTapTarget (pl, 0, -5.0) == 0);
     CHECK (nearestTapTarget (pl, 0, 99.0) == 2);
+    // Tap from here starts after the line that is showing
+    CHECK (tapStartAfterCurrent (pl, 0, 0.5) == 0);   // before a1: start at a1
+    CHECK (tapStartAfterCurrent (pl, 0, 1.5) == 1);   // a1 showing: keep it, start at a2
+    CHECK (tapStartAfterCurrent (pl, 0, 3.0) == 2);   // a2 showing
+    CHECK (tapStartAfterCurrent (pl, 0, 9.0) == -1);  // last line showing: nothing after it
+    CHECK (tapStartAfterCurrent (pl, 7, 1.0) == -1);
     auto from = applySectionTapsFrom (pl, 0, 1, { 3.4, 5.6 });
     CHECK (near (from.lines[1].time, 1.0) && near (from.lines[2].time, 2.0));  // a1 + blank kept
     CHECK (near (from.lines[3].time, 3.4) && near (from.lines[3].words[1].time, 3.9));

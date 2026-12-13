@@ -79,6 +79,12 @@ int tapTargetAt (const Lyrics& lyrics, int sectionIndex, double t);
 /** Index (into sectionTapTargets) of the target whose start is closest to t (ties pick the later line). */
 int nearestTapTarget (const Lyrics& lyrics, int sectionIndex, double t);
 
+/**
+ * Where "Tap from here" starts: the line AFTER the one showing at time t (the showing line is kept as is).
+ * Returns 0 if nothing is showing yet, and -1 if the showing line is the last one.
+ */
+int tapStartAfterCurrent (const Lyrics& lyrics, int sectionIndex, double t);
+
 /** Seconds the section runs into the next one (end + 1 s gap - next start), or 0. */
 double sectionOverlap (const Lyrics& lyrics, int sectionIndex);
 

@@ -231,7 +231,7 @@ void LyricsView::paintTapSync (juce::Graphics& g)
     g.setColour (kTapNext);
     g.setFont (makeFont (14.0f));
     g.drawText (tapPickHint_
-                    ? juce::String (juce::CharPointer_UTF8 ("TAP FROM HERE - is the line marked TAP the first one that is off? Adjust with \xe2\x96\xb2 \xe2\x96\xbc, then play and tap"))
+                    ? juce::String (juce::CharPointer_UTF8 ("TAP FROM HERE - the yellow line stays as it is. First tap = the line marked TAP (adjust with \xe2\x96\xb2 \xe2\x96\xbc)"))
                     : "TAP SYNC - tap when the line marked TAP starts. "
                         + juce::String (next) + "/" + juce::String ((int) lines.size()),
                 getLocalBounds().removeFromTop (28), juce::Justification::centred);
@@ -242,7 +242,12 @@ void LyricsView::paintTapSync (juce::Graphics& g)
     const float centreY = h * 0.45f;
     const float boxH = base * 1.3f;
 
-    if (sung < 0)
+    if (sung < 0 && tapAnchor_.isNotEmpty())
+    {
+        // Tap from here: the line that is showing stays as it is; tapping starts with the line below it.
+        drawLine (g, tapAnchor_, centreY, base, 1.0f, false, 0.0f, kSung);
+    }
+    else if (sung < 0)
     {
         g.setColour (kSung.withAlpha (0.8f));
         g.setFont (makeFont (base * 0.5f));

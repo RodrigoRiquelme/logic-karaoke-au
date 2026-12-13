@@ -314,6 +314,15 @@ int nearestTapTarget (const Lyrics& lyrics, int sectionIndex, double t)
     return best;
 }
 
+int tapStartAfterCurrent (const Lyrics& lyrics, int sectionIndex, double t)
+{
+    const auto targets = sectionTapTargets (lyrics, sectionIndex);
+    if (targets.empty()) return -1;
+    const int k = tapTargetAt (lyrics, sectionIndex, t);
+    if (lyrics.lines[(size_t) targets[(size_t) k]].time > t) return 0;  // nothing showing yet
+    return k + 1 < (int) targets.size() ? k + 1 : -1;
+}
+
 double sectionOverlap (const Lyrics& lyrics, int sectionIndex)
 {
     const auto secs = findSections (lyrics);

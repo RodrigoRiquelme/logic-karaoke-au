@@ -15,6 +15,8 @@ public:
     void setPlaylist (bool on) { playlist_ = on; repaint(); }
     /** Tap from here, before the first tap: show the "choose start line" hint. */
     void setTapPickHint (bool on) { tapPickHint_ = on; }
+    /** Tap from here: the kept line shown in the centre before the first tap (empty = none). */
+    void setTapAnchor (const juce::String& text) { tapAnchor_ = text; }
 
     /** Called when the current song title (top-left, playlist mode) is clicked. */
     std::function<void()> onTitleClicked;
@@ -44,6 +46,7 @@ private:
     float fontScale_ = 1.0f;
     bool playlist_ = false;
     bool tapPickHint_ = false;
+    juce::String tapAnchor_;
     juce::Rectangle<int> titleArea_;
     bool browsing_ = false;
     float browseTarget_ = 0.0f;
