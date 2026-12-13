@@ -27,6 +27,14 @@ inline const char* const kRemotePageHtml = R"HTML(<!doctype html>
   #cue { position: absolute; left: 0; right: 0; top: 18%; text-align: center; color: var(--sung);
          font-size: 6vmin; opacity: 0; transition: opacity .3s; }
   #cue.on { opacity: .85; }
+  #stage { touch-action: none; }
+  #follow { position: fixed; left: 50%; bottom: calc(4.2rem + env(safe-area-inset-bottom)); transform: translateX(-50%);
+            background: #4fd1c5; color: #05040c; border: 0; border-radius: 999px; padding: .6rem 1.3rem;
+            font-size: 16px; font-weight: 700; box-shadow: 0 4px 18px rgba(0,0,0,.4); display: none; }
+  #follow.on { display: block; }
+  #browsing { position: fixed; top: calc(.6rem + env(safe-area-inset-top)); right: 1rem; font-size: 13px;
+              color: rgba(232,230,240,.5); display: none; }
+  #browsing.on { display: block; }
   .fill { background: linear-gradient(90deg, var(--sung) var(--p, 0%), var(--idle) var(--p, 0%));
           -webkit-background-clip: text; background-clip: text; color: transparent; }
   #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: .5rem; align-items: center;
@@ -43,6 +51,8 @@ inline const char* const kRemotePageHtml = R"HTML(<!doctype html>
 </head>
 <body>
 <div id="stage"><div id="lines"></div><div id="cue">♪</div><div id="empty">Waiting for lyrics from Logic…</div></div>
+<button id="follow">↩ Follow playhead</button>
+<div id="browsing">Browsing — Logic is not moved</div>
 <div id="bar">
   <span id="dot"></span><span id="title"></span><span id="clock">00:00</span>
   <button id="smaller" aria-label="Smaller text">A−</button>
@@ -64,7 +74,7 @@ inline const char* const kRemotePageHtml = R"HTML(<!doctype html>
 
   let hideTimer;
   const showBar = () => { bar.classList.remove('hidden'); clearTimeout(hideTimer); hideTimer = setTimeout(() => bar.classList.add('hidden'), 4000); };
-  stage.addEventListener('click', showBar); showBar();
+  stage.addEventListener('click', () => { if (!dragMoved) showBar(); }); showBar();
 
   const fmt = s => { s = Math.max(0, s); const m = Math.floor(s / 60), x = Math.floor(s % 60); return String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0'); };
   const findIdx = (arr, q) => { let lo = 0, hi = arr.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid].t <= q) lo = mid + 1; else hi = mid; } return lo - 1; };
@@ -73,6 +83,45 @@ inline const char* const kRemotePageHtml = R"HTML(<!doctype html>
   const isHeader = s => { s = (s || '').trim(); return s.length > 2 && s.startsWith('♫') && s.endsWith('♫'); };
   const headerTitle = s => s.trim().slice(1, -1).trim();
   let fileTitle = '';
+
+  // ---- Browse mode: drag/scroll the lyrics without moving Logic ----
+  let browsing = false, browseY = 0, autoY = 0, wasPlaying = false;
+  let dragStartY = null, dragBaseY = 0, dragMoved = false;
+  const setY = y => { linesEl.style.transform = 'translateY(' + y + 'px)'; };
+  const clampY = y => {
+    if (!els.length) return y;
+    const anchor = stage.clientHeight * 0.42;
+    const first = els[0], last = els[els.length - 1];
+    const maxY = anchor - (first.offsetTop + first.offsetHeight / 2);
+    const minY = anchor - (last.offsetTop + last.offsetHeight / 2);
+    return Math.min(maxY, Math.max(minY, y));
+  };
+  const setBrowsing = on => {
+    browsing = on;
+    $('follow').classList.toggle('on', on);
+    $('browsing').classList.toggle('on', on);
+    if (!on) { linesEl.style.transition = ''; cur = -2; }
+  };
+  const startBrowse = () => { if (!browsing) { browseY = autoY; setBrowsing(true); } };
+  $('follow').onclick = e => { e.stopPropagation(); setBrowsing(false); };
+
+  stage.addEventListener('pointerdown', e => { dragStartY = e.clientY; dragMoved = false; });
+  stage.addEventListener('pointermove', e => {
+    if (dragStartY === null || !els.length) return;
+    const dy = e.clientY - dragStartY;
+    if (!dragMoved && Math.abs(dy) < 8) return;  // ignore taps
+    if (!dragMoved) { startBrowse(); dragBaseY = browseY; dragMoved = true; linesEl.style.transition = 'none'; }
+    browseY = clampY(dragBaseY + dy); setY(browseY);
+  });
+  const endDrag = () => { dragStartY = null; linesEl.style.transition = ''; };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+  stage.addEventListener('wheel', e => {
+    if (!els.length) return;
+    e.preventDefault(); startBrowse();
+    linesEl.style.transition = 'none';
+    browseY = clampY(browseY - e.deltaY); setY(browseY);
+  }, { passive: false });
 
   function build() {
     linesEl.innerHTML = ''; els = []; cur = -2;
@@ -115,8 +164,8 @@ inline const char* const kRemotePageHtml = R"HTML(<!doctype html>
         $('cue').classList.toggle('on', i < 0 || (els[i] && els[i].header !== undefined));
         const target = els[Math.max(0, i)];
         requestAnimationFrame(() => {
-          const y = stage.clientHeight * 0.42 - (target.offsetTop + target.offsetHeight / 2);
-          linesEl.style.transform = 'translateY(' + y + 'px)';
+          autoY = stage.clientHeight * 0.42 - (target.offsetTop + target.offsetHeight / 2);
+          if (!browsing) setY(autoY);
         });
       }
       if (i >= 0 && els[i].header === undefined) {
@@ -142,6 +191,8 @@ inline const char* const kRemotePageHtml = R"HTML(<!doctype html>
     try {
       const s = await (await fetch('/state', { cache: 'no-store' })).json();
       base = { t: s.time, playing: s.playing, at: performance.now() };
+      if (s.playing && !wasPlaying && browsing) setBrowsing(false);  // pressing play in Logic returns to follow
+      wasPlaying = s.playing;
       if (s.version !== version) {
         lyrics = await (await fetch('/lyrics', { cache: 'no-store' })).json();
         version = s.version; build();
