@@ -27,7 +27,7 @@ auval -v aumi Krok Rodr
 2. **Load .lrc** or **Paste** lyrics. Lyrics are saved inside the Logic project.
 3. Scroll (wheel/trackpad) over the lyrics to browse; Logic is not moved. Click **Follow playhead** or press play to return.
 4. **Offset** shifts lyrics (positive = earlier). **Size** scales the text. The window is resizable.
-4. No timestamps? Press **Tap Sync**, play the song, and press **TAP** / space at the start of each line
+5. No timestamps? Press **Tap Sync**, play the song, and press **TAP** / space at the start of each line
    (Backspace = undo, Esc = cancel). Press **Finish**, then **Save .lrc** to export.
 
 ## Playlist mode (optional)
