@@ -231,54 +231,50 @@ void LyricsView::paintTapSync (juce::Graphics& g)
     g.setColour (kTapNext);
     g.setFont (makeFont (14.0f));
     g.drawText (tapPickHint_
-                    ? juce::String (juce::CharPointer_UTF8 ("TAP FROM HERE - the yellow line stays as it is. First tap = the line marked TAP (adjust with \xe2\x96\xb2 \xe2\x96\xbc)"))
-                    : "TAP SYNC - tap when the line marked TAP starts. "
+                    ? juce::String (juce::CharPointer_UTF8 ("TAP FROM HERE - tap when the boxed line starts (choose another start line with \xe2\x96\xb2 \xe2\x96\xbc)"))
+                    : "TAP SYNC - tap when the boxed line starts. "
                         + juce::String (next) + "/" + juce::String ((int) lines.size()),
                 getLocalBounds().removeFromTop (28), juce::Justification::centred);
 
-    // Same layout as the karaoke view: the centre (yellow) is the line being sung = the last one you tapped.
-    // The line you tap next sits just below it, boxed and labelled TAP.
-    const int sung = next - 1;
-    const float centreY = h * 0.45f;
-    const float boxH = base * 1.3f;
+    // One focus line: the centre is the line you are setting (boxed, TAP). Tap when you hear it start;
+    // it then moves up (done) and the next line slides into the centre. No competing yellow line.
+    const float centreY = h * 0.48f;
+    const float boxH = base * 1.5f;
 
-    if (sung < 0 && tapAnchor_.isNotEmpty())
+    // Context above the first tap: the kept line (Tap from here), dimmed and marked as unchanged.
+    if (next == 0 && tapAnchor_.isNotEmpty())
     {
-        // Tap from here: the line that is showing stays as it is; tapping starts with the line below it.
-        drawLine (g, tapAnchor_, centreY, base, 1.0f, false, 0.0f, kSung);
-    }
-    else if (sung < 0)
-    {
-        g.setColour (kSung.withAlpha (0.8f));
-        g.setFont (makeFont (base * 0.5f));
-        g.drawText (juce::CharPointer_UTF8 ("\xe2\x99\xaa"), juce::Rectangle<float> (0.0f, centreY - base, (float) getWidth(), base * 2.0f),
-                    juce::Justification::centred);
+        drawLine (g, tapAnchor_, centreY - spacing, base * 0.72f, 0.45f, false, 0.0f, kIdle);
+        g.setColour (kIdle.withAlpha (0.4f));
+        g.setFont (makeFont (11.0f));
+        g.drawText ("kept", juce::Rectangle<float> (16.0f, centreY - spacing - 10.0f, 60.0f, 20.0f),
+                    juce::Justification::centredLeft);
     }
 
-    for (int i = juce::jmax (0, sung - 2); i <= juce::jmin ((int) lines.size() - 1, sung + 4); ++i)
+    for (int i = juce::jmax (0, next - 2); i <= juce::jmin ((int) lines.size() - 1, next + 3); ++i)
     {
-        const float y = centreY + (float) (i - sung) * spacing;
+        const float y = centreY + (float) (i - next) * spacing;
         const auto text = juce::String::fromUTF8 (lines[(size_t) i].c_str());
 
-        if (i == sung)
-        {
-            drawLine (g, text, y, base, 1.0f, false, 0.0f, kSung);
-        }
-        else if (i == next)
+        if (i == next)
         {
             const auto box = juce::Rectangle<float> (12.0f, y - boxH * 0.5f, (float) getWidth() - 24.0f, boxH);
-            g.setColour (kTapNext.withAlpha (0.14f));
-            g.fillRoundedRectangle (box, 8.0f);
-            g.setColour (kTapNext.withAlpha (0.8f));
-            g.drawRoundedRectangle (box, 8.0f, 1.5f);
+            g.setColour (kTapNext.withAlpha (0.16f));
+            g.fillRoundedRectangle (box, 10.0f);
+            g.setColour (kTapNext);
+            g.drawRoundedRectangle (box, 10.0f, 2.0f);
             g.setFont (makeFont (13.0f));
-            g.drawText (juce::CharPointer_UTF8 ("TAP \xe2\x96\xb8"), box.withWidth (64.0f).translated (10.0f, 0.0f),
+            g.drawText (juce::CharPointer_UTF8 ("TAP \xe2\x96\xb8"), box.withWidth (64.0f).translated (12.0f, 0.0f),
                         juce::Justification::centredLeft);
-            drawLine (g, text, y, base * 0.85f, 1.0f, false, 0.0f, kIdle);
+            drawLine (g, text, y, base, 1.0f, false, 0.0f, kIdle);
+        }
+        else if (i < next)
+        {
+            drawLine (g, juce::String (juce::CharPointer_UTF8 ("\xe2\x9c\x93 ")) + text, y, base * 0.72f, 0.4f, false, 0.0f, kSung);
         }
         else
         {
-            drawLine (g, text, y, base * 0.72f, i < sung ? 0.3f : 0.5f, false, 0.0f, kIdle);
+            drawLine (g, text, y, base * 0.72f, 0.5f, false, 0.0f, kIdle);
         }
     }
 
