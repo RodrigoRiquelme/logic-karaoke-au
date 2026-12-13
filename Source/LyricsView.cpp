@@ -226,35 +226,62 @@ void LyricsView::paintTapSync (juce::Graphics& g)
     const float base = juce::jlimit (16.0f, 90.0f, h * 0.09f) * fontScale_;
     const auto& lines = recorder_->lines();
     const int next = recorder_->nextIndex();
-    const float centreY = h * 0.5f;
     const float spacing = base * 1.5f;
 
     g.setColour (kTapNext);
     g.setFont (makeFont (14.0f));
     g.drawText (tapPickHint_
-                    ? juce::String (juce::CharPointer_UTF8 ("TAP FROM HERE - is the highlighted line the first one that is off? Adjust with \xe2\x96\xb2 \xe2\x96\xbc, then play and tap"))
-                    : "TAP SYNC - press TAP (or space) when each highlighted line starts. "
+                    ? juce::String (juce::CharPointer_UTF8 ("TAP FROM HERE - is the line marked TAP the first one that is off? Adjust with \xe2\x96\xb2 \xe2\x96\xbc, then play and tap"))
+                    : "TAP SYNC - tap when the line marked TAP starts. "
                         + juce::String (next) + "/" + juce::String ((int) lines.size()),
                 getLocalBounds().removeFromTop (28), juce::Justification::centred);
 
-    for (int i = juce::jmax (0, next - 2); i <= juce::jmin ((int) lines.size() - 1, next + 3); ++i)
+    // Same layout as the karaoke view: the centre (yellow) is the line being sung = the last one you tapped.
+    // The line you tap next sits just below it, boxed and labelled TAP.
+    const int sung = next - 1;
+    const float centreY = h * 0.45f;
+    const float boxH = base * 1.3f;
+
+    if (sung < 0)
     {
-        const float rel = (float) (i - next);
-        const bool isNext = i == next;
+        g.setColour (kSung.withAlpha (0.8f));
+        g.setFont (makeFont (base * 0.5f));
+        g.drawText (juce::CharPointer_UTF8 ("\xe2\x99\xaa"), juce::Rectangle<float> (0.0f, centreY - base, (float) getWidth(), base * 2.0f),
+                    juce::Justification::centred);
+    }
+
+    for (int i = juce::jmax (0, sung - 2); i <= juce::jmin ((int) lines.size() - 1, sung + 4); ++i)
+    {
+        const float y = centreY + (float) (i - sung) * spacing;
         const auto text = juce::String::fromUTF8 (lines[(size_t) i].c_str());
-        const float alpha = isNext ? 1.0f : (i < next ? 0.3f : 0.55f);
-        if (isNext)
+
+        if (i == sung)
         {
-            g.setColour (kTapNext.withAlpha (0.15f));
-            g.fillRoundedRectangle (12.0f, centreY - base * 0.75f, (float) getWidth() - 24.0f, base * 1.5f, 8.0f);
+            drawLine (g, text, y, base, 1.0f, false, 0.0f, kSung);
         }
-        drawLine (g, text, centreY + rel * spacing, isNext ? base : base * 0.72f, alpha, false, 0.0f, kIdle);
+        else if (i == next)
+        {
+            const auto box = juce::Rectangle<float> (12.0f, y - boxH * 0.5f, (float) getWidth() - 24.0f, boxH);
+            g.setColour (kTapNext.withAlpha (0.14f));
+            g.fillRoundedRectangle (box, 8.0f);
+            g.setColour (kTapNext.withAlpha (0.8f));
+            g.drawRoundedRectangle (box, 8.0f, 1.5f);
+            g.setFont (makeFont (13.0f));
+            g.drawText (juce::CharPointer_UTF8 ("TAP \xe2\x96\xb8"), box.withWidth (64.0f).translated (10.0f, 0.0f),
+                        juce::Justification::centredLeft);
+            drawLine (g, text, y, base * 0.85f, 1.0f, false, 0.0f, kIdle);
+        }
+        else
+        {
+            drawLine (g, text, y, base * 0.72f, i < sung ? 0.3f : 0.5f, false, 0.0f, kIdle);
+        }
     }
 
     if (recorder_->isComplete())
     {
         g.setColour (kSung);
-        g.setFont (makeFont (base * 0.7f));
-        g.drawText ("Done! Press Finish to apply.", getLocalBounds(), juce::Justification::centred);
+        g.setFont (makeFont (base * 0.6f));
+        g.drawText ("Done! Press Finish to apply.", getLocalBounds().removeFromBottom ((int) (h * 0.25f)),
+                    juce::Justification::centred);
     }
 }
