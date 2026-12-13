@@ -252,14 +252,14 @@ static void testPlaylist()
     CHECK (near (full.lines[4].time, 8.0));
     CHECK (near (fs[1].start, 20.0));  // other song untouched
 
-    // Stopped early: untapped lines are kept (old times when already after the last tap)
+    // Stopped early: untapped lines are kept and carry the last tap's correction (-0.5 s here)
     auto part = applySectionTaps (pl, 0, { 0.5 });
     CHECK (part.lines.size() == pl.lines.size());
-    CHECK (near (part.lines[1].time, 0.5) && near (part.lines[3].time, 3.0) && near (part.lines[4].time, 5.0));
+    CHECK (near (part.lines[1].time, 0.5) && near (part.lines[3].time, 2.5) && near (part.lines[4].time, 4.5));
 
-    // Stopped early with the last tap past old times: remaining lines pushed after it, spacing kept
+    // Stopped early after a late tap: the rest moves by the same +3 s, spacing kept
     auto late = applySectionTaps (pl, 0, { 4.0 });
-    CHECK (near (late.lines[3].time, 4.5) && near (late.lines[4].time, 6.5));
+    CHECK (near (late.lines[3].time, 6.0) && near (late.lines[4].time, 8.0));
     CHECK (late.lines[3].text == "a2 w" && late.lines[4].text == "a3");
 
     // Invalid input leaves lyrics unchanged
@@ -284,9 +284,9 @@ static void testPlaylist()
     CHECK (near (from.lines[3].time, 3.4) && near (from.lines[3].words[1].time, 3.9));
     CHECK (near (from.lines[4].time, 5.6));
     CHECK (near (findSections (from)[1].start, 20.0));
-    // Stop after one tap: the rest keeps its time (already later)
+    // Stop after one tap: the rest carries the same +0.2 s correction
     auto from1 = applySectionTapsFrom (pl, 0, 1, { 3.2 });
-    CHECK (near (from1.lines[3].time, 3.2) && near (from1.lines[4].time, 5.0));
+    CHECK (near (from1.lines[3].time, 3.2) && near (from1.lines[4].time, 5.2));
     // A tap earlier than the kept line before it is clamped (order preserved); blank line never passes it
     auto early = applySectionTapsFrom (pl, 0, 1, { 0.2 });
     CHECK (near (early.lines[1].time, 1.0) && early.lines[1].text == "a1");

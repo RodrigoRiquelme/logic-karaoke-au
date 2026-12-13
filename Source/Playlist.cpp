@@ -256,10 +256,14 @@ Lyrics applySectionTapsFrom (const Lyrics& lyrics, int sectionIndex, int firstTa
     const size_t afterTapped = first + tapped;
     const double lastTap = tapTimes[tapped - 1];
 
-    // Untapped lines keep their spacing; push them after the last tap only if they'd come before it.
+    // Untapped lines carry the correction of the last tapped line (so drift fixed by the taps stays fixed),
+    // and are never placed before the last tap.
     double remainDelta = 0.0;
     if (afterTapped < targets.size())
-        remainDelta = std::max (0.0, lastTap + 0.5 - timeOf (afterTapped));
+    {
+        const double carry = lastTap - timeOf (afterTapped - 1);
+        remainDelta = std::max (carry, lastTap + 0.05 - timeOf (afterTapped));
+    }
 
     // Pass 1: delta for every tap target (0 before the starting line).
     std::vector<double> targetDelta (targets.size(), 0.0);
