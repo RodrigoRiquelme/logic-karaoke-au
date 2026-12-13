@@ -231,25 +231,39 @@ std::vector<int> sectionTapTargets (const Lyrics& lyrics, int sectionIndex)
 
 Lyrics applySectionTaps (const Lyrics& lyrics, int sectionIndex, const std::vector<double>& tapTimes)
 {
+    return applySectionTapsFrom (lyrics, sectionIndex, 0, tapTimes);
+}
+
+Lyrics applySectionTapsFrom (const Lyrics& lyrics, int sectionIndex, int firstTarget, const std::vector<double>& tapTimesIn)
+{
     const auto secs = findSections (lyrics);
     const auto targets = sectionTapTargets (lyrics, sectionIndex);
-    if (targets.empty() || tapTimes.empty())
+    if (targets.empty() || tapTimesIn.empty() || firstTarget < 0 || firstTarget >= (int) targets.size())
         return lyrics;
+
+    const auto first = (size_t) firstTarget;
+    const auto timeOf = [&] (size_t k) { return lyrics.lines[(size_t) targets[k]].time; };
+
+    // Taps never go before the kept line in front of them (keeps line order intact).
+    auto tapTimes = tapTimesIn;
+    const double floorTime = first > 0 ? timeOf (first - 1) + 0.05 : 0.0;
+    for (auto& t : tapTimes) t = std::max (t, floorTime);
 
     Lyrics out = lyrics;
     const auto& s = secs[(size_t) sectionIndex];
-    const size_t tapped = std::min (tapTimes.size(), targets.size());
+    const size_t tapped = std::min (tapTimes.size(), targets.size() - first);
+    const size_t afterTapped = first + tapped;
     const double lastTap = tapTimes[tapped - 1];
 
     // Untapped lines keep their spacing; push them after the last tap only if they'd come before it.
     double remainDelta = 0.0;
-    if (tapped < targets.size())
-        remainDelta = std::max (0.0, lastTap + 0.5 - lyrics.lines[(size_t) targets[tapped]].time);
+    if (afterTapped < targets.size())
+        remainDelta = std::max (0.0, lastTap + 0.5 - timeOf (afterTapped));
 
-    // Pass 1: new time for every tap target.
-    std::vector<double> targetDelta (targets.size());
-    for (size_t k = 0; k < targets.size(); ++k)
-        targetDelta[k] = k < tapped ? tapTimes[k] - lyrics.lines[(size_t) targets[k]].time : remainDelta;
+    // Pass 1: delta for every tap target (0 before the starting line).
+    std::vector<double> targetDelta (targets.size(), 0.0);
+    for (size_t k = first; k < targets.size(); ++k)
+        targetDelta[k] = k < afterTapped ? tapTimes[k - first] - timeOf (k) : remainDelta;
 
     // Pass 2: shift lines. Blank lines follow the target before them but never pass the next target.
     size_t k = 0;
@@ -267,13 +281,19 @@ Lyrics applySectionTaps (const Lyrics& lyrics, int sectionIndex, const std::vect
         }
         shiftLine (line, delta);
         if (k < targets.size())
-        {
-            const double nextNew = lyrics.lines[(size_t) targets[k]].time + targetDelta[k];
-            line.time = std::min (line.time, nextNew);
-        }
+            line.time = std::min (line.time, timeOf (k) + targetDelta[k]);
     }
     sortLines (out);
     return out;
+}
+
+int tapTargetAt (const Lyrics& lyrics, int sectionIndex, double t)
+{
+    const auto targets = sectionTapTargets (lyrics, sectionIndex);
+    int idx = 0;
+    for (int k = 0; k < (int) targets.size(); ++k)
+        if (lyrics.lines[(size_t) targets[(size_t) k]].time <= t) idx = k;
+    return idx;
 }
 
 double sectionOverlap (const Lyrics& lyrics, int sectionIndex)

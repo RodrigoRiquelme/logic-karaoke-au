@@ -268,6 +268,30 @@ static void testPlaylist()
 
     // Overlap with the next song
     CHECK (sectionOverlap (pl, 0) == 0.0);
+
+    // Retime from a given line: earlier lines untouched
+    CHECK (tapTargetAt (pl, 0, 0.5) == 0);
+    CHECK (tapTargetAt (pl, 0, 3.2) == 1);
+    CHECK (tapTargetAt (pl, 0, 99.0) == 2);
+    auto from = applySectionTapsFrom (pl, 0, 1, { 3.4, 5.6 });
+    CHECK (near (from.lines[1].time, 1.0) && near (from.lines[2].time, 2.0));  // a1 + blank kept
+    CHECK (near (from.lines[3].time, 3.4) && near (from.lines[3].words[1].time, 3.9));
+    CHECK (near (from.lines[4].time, 5.6));
+    CHECK (near (findSections (from)[1].start, 20.0));
+    // Stop after one tap: the rest keeps its time (already later)
+    auto from1 = applySectionTapsFrom (pl, 0, 1, { 3.2 });
+    CHECK (near (from1.lines[3].time, 3.2) && near (from1.lines[4].time, 5.0));
+    // A tap earlier than the kept line before it is clamped (order preserved); blank line never passes it
+    auto early = applySectionTapsFrom (pl, 0, 1, { 0.2 });
+    CHECK (near (early.lines[1].time, 1.0) && early.lines[1].text == "a1");
+    CHECK (near (early.lines[2].time, 1.05) && early.lines[2].text.empty());
+    CHECK (near (early.lines[3].time, 1.05) && early.lines[3].text == "a2 w");
+    CHECK (applySectionTapsFrom (pl, 0, 3, { 1.0 }).lines[3].time == pl.lines[3].time);
+    CHECK (applySectionTapsFrom (pl, 0, -1, { 1.0 }).lines[3].time == pl.lines[3].time);
+    // Works for a plain single song (no headers = one section)
+    const auto single = parseLrc ("[00:01.00]x\n[00:02.00]y\n[00:03.00]z");
+    auto sr = applySectionTapsFrom (single, 0, 1, { 2.4, 3.6 });
+    CHECK (near (sr.lines[0].time, 1.0) && near (sr.lines[1].time, 2.4) && near (sr.lines[2].time, 3.6));
     CHECK (near (sectionOverlap (applySectionTaps (pl, 0, { 2.0, 10.0, 19.5 }), 0), 0.5));
     CHECK (sectionOverlap (pl, 1) == 0.0);
     CHECK (sectionOverlap (pl, -1) == 0.0);

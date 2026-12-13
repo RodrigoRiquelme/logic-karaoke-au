@@ -67,6 +67,15 @@ std::vector<int> sectionTapTargets (const Lyrics& lyrics, int sectionIndex);
  */
 Lyrics applySectionTaps (const Lyrics& lyrics, int sectionIndex, const std::vector<double>& tapTimes);
 
+/**
+ * Same as applySectionTaps, but tapping starts at tap target `firstTarget`: earlier lines keep their times.
+ * The first tap is clamped so it never lands before the previous (kept) line.
+ */
+Lyrics applySectionTapsFrom (const Lyrics& lyrics, int sectionIndex, int firstTarget, const std::vector<double>& tapTimes);
+
+/** Index (into sectionTapTargets) of the target showing at time t: last one starting at or before t, else 0. */
+int tapTargetAt (const Lyrics& lyrics, int sectionIndex, double t);
+
 /** Seconds the section runs into the next one (end + 1 s gap - next start), or 0. */
 double sectionOverlap (const Lyrics& lyrics, int sectionIndex);
 

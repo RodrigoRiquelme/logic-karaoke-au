@@ -27,6 +27,7 @@ private:
     void pasteLyrics();
     void ingestText (const juce::String& text, const juce::String& source);
     void toggleTapSync();
+    void tapFromHere();
     void doTap();
     void refreshButtons();
 
@@ -36,7 +37,7 @@ private:
     juce::String plainText_;  // lyrics without timestamps, waiting for tap sync
 
     juce::TextButton loadBtn_ { "Load .lrc" }, pasteBtn_ { "Paste" }, saveBtn_ { "Save .lrc" },
-                     tapSyncBtn_ { "Tap Sync" }, tapBtn_ { "TAP" }, undoBtn_ { "Undo" };
+                     tapSyncBtn_ { "Tap Sync" }, tapFromBtn_ { "Tap from here" }, tapBtn_ { "TAP" }, undoBtn_ { "Undo" };
     juce::Slider offsetSlider_, fontSlider_;
     juce::Label offsetLabel_ { {}, "Offset" }, fontLabel_ { {}, "Size" }, status_;
     juce::ToggleButton remoteToggle_ { "Remote" };
@@ -53,6 +54,7 @@ private:
     int sectionIdx_ = -1;
     bool sectionEditPushed_ = false;
     int tapSectionIdx_ = -1;
+    int tapFirstTarget_ = 0;      // first line to retime (Tap from here)
     double tapNewSongAt_ = -1.0;  // playlist: lyric time where a plain-text Tap Sync song starts
     juce::String tapBaseText_;
 

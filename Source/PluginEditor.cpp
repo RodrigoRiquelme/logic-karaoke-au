@@ -8,7 +8,7 @@ KaraokeEditor::KaraokeEditor (KaraokeProcessor& p)
     view_.setFontScale (proc_.getFontScale());
     addAndMakeVisible (view_);
 
-    for (auto* b : { &loadBtn_, &pasteBtn_, &saveBtn_, &tapSyncBtn_, &tapBtn_, &undoBtn_ })
+    for (auto* b : { &loadBtn_, &pasteBtn_, &saveBtn_, &tapSyncBtn_, &tapFromBtn_, &tapBtn_, &undoBtn_ })
     {
         addAndMakeVisible (b);
         b->setWantsKeyboardFocus (false);
@@ -19,6 +19,8 @@ KaraokeEditor::KaraokeEditor (KaraokeProcessor& p)
     saveBtn_.onClick    = [this] { saveFile(); };
     pasteBtn_.onClick   = [this] { pasteLyrics(); };
     tapSyncBtn_.onClick = [this] { toggleTapSync(); };
+    tapFromBtn_.onClick = [this] { tapFromHere(); };
+    tapFromBtn_.setTooltip ("Retime from the line at the playhead onwards; earlier lines stay as they are");
     tapBtn_.onClick     = [this] { doTap(); };
     undoBtn_.onClick    = [this] { recorder_.undo(); refreshButtons(); };
 
@@ -98,7 +100,7 @@ KaraokeEditor::KaraokeEditor (KaraokeProcessor& p)
     setWantsKeyboardFocus (true);
     setResizable (true, true);
     setResizeLimits (480, 260, 2400, 1600);
-    setSize (760, 440);
+    setSize (860, 440);
 
     refreshButtons();
     startTimerHz (60);
@@ -141,6 +143,8 @@ void KaraokeEditor::resized()
         if (! tapping) b->setBounds (bar.removeFromLeft (84).reduced (2, 0));
     }
     tapSyncBtn_.setBounds (bar.removeFromLeft (92).reduced (2, 0));
+    tapFromBtn_.setVisible (! tapping);
+    if (! tapping) tapFromBtn_.setBounds (bar.removeFromLeft (106).reduced (2, 0));
     tapBtn_.setVisible (tapping);
     undoBtn_.setVisible (tapping);
     if (tapping)
@@ -166,7 +170,7 @@ bool KaraokeEditor::keyPressed (const juce::KeyPress& key)
         if (key == juce::KeyPress::backspaceKey) { recorder_.undo(); refreshButtons(); return true; }
         if (key == juce::KeyPress::escapeKey) { recorder_.cancel(); tapSectionIdx_ = -1; tapNewSongAt_ = -1.0; refreshButtons(); return true; }
     }
-    if (proc_.isPlaylistMode() && key == juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0))
+    if (! undoStack_.empty() && key == juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0))
     {
         undoPlaylist();
         return true;
@@ -410,6 +414,7 @@ void KaraokeEditor::refreshButtons()
     undoBtn_.setEnabled (tapping && recorder_.nextIndex() > 0);
     plUndoBtn_.setEnabled (! undoStack_.empty());
     saveBtn_.setEnabled (proc_.getLrcText().isNotEmpty());
+    tapFromBtn_.setEnabled (! proc_.model().lyrics().empty());
     resized();
     view_.repaint();
 }
@@ -499,7 +504,8 @@ void KaraokeEditor::toggleTapSync()
             for (const auto& l : recorder_.result().lines)
                 taps.push_back (proc_.hostToLyricTime (l.time));
             const int idx = tapSectionIdx_;
-            const auto retimed = karaoke::applySectionTaps (karaoke::parseLrc (tapBaseText_.toStdString()), idx, taps);
+            const auto retimed = karaoke::applySectionTapsFrom (karaoke::parseLrc (tapBaseText_.toStdString()), idx,
+                                                                tapFirstTarget_, taps);
             const double overlap = karaoke::sectionOverlap (retimed, idx);
             const auto baseText = tapBaseText_;
 
@@ -549,6 +555,7 @@ void KaraokeEditor::toggleTapSync()
         juce::String source = plainText_;
         tapSectionIdx_ = -1;
         tapNewSongAt_ = -1.0;
+        tapFirstTarget_ = 0;
         if (proc_.isPlaylistMode() && source.isNotEmpty())
         {
             tapNewSongAt_ = proc_.lyricTimeNow();  // plain text in a playlist = new song here
@@ -576,6 +583,31 @@ void KaraokeEditor::toggleTapSync()
                                                     "Load or copy some lyrics first.");
         grabKeyboardFocus();
     }
+    refreshButtons();
+}
+
+void KaraokeEditor::tapFromHere()
+{
+    if (recorder_.isActive()) return;
+
+    const auto& lyr = proc_.model().lyrics();
+    const int idx = currentSectionIndex();
+    if (idx < 0) return;
+
+    const auto targets = karaoke::sectionTapTargets (lyr, idx);
+    const int first = karaoke::tapTargetAt (lyr, idx, proc_.lyricTimeNow());
+    if (targets.empty()) return;
+
+    juce::String source;
+    for (size_t k = (size_t) first; k < targets.size(); ++k)
+        source << juce::String::fromUTF8 (lyr.lines[(size_t) targets[k]].text.c_str()) << "\n";
+
+    tapSectionIdx_ = idx;
+    tapFirstTarget_ = first;
+    tapNewSongAt_ = -1.0;
+    tapBaseText_ = proc_.getLrcText();
+    recorder_.start (source.toStdString());
+    grabKeyboardFocus();
     refreshButtons();
 }
 
