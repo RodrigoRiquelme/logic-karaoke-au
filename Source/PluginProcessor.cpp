@@ -106,6 +106,22 @@ void KaraokeProcessor::setUserOffset (double seconds)
     sendChangeMessage();
 }
 
+void KaraokeProcessor::setPlaylistMode (bool on)
+{
+    playlistMode_ = on;
+    sendChangeMessage();
+}
+
+double KaraokeProcessor::hostToLyricTime (double hostSeconds) const
+{
+    return hostSeconds + model_.lyrics().offsetSeconds + model_.userOffset();
+}
+
+double KaraokeProcessor::lyricTimeNow() const
+{
+    return hostToLyricTime (hostTime_.load());
+}
+
 void KaraokeProcessor::setFontScale (float scale)
 {
     fontScale_ = juce::jlimit (0.5f, 2.5f, scale);
@@ -119,6 +135,7 @@ void KaraokeProcessor::getStateInformation (juce::MemoryBlock& destData)
     xml.setAttribute ("offset", model_.userOffset());
     xml.setAttribute ("fontScale", (double) fontScale_);
     xml.setAttribute ("remote", remoteEnabled_);
+    xml.setAttribute ("playlist", playlistMode_);
     xml.createNewChildElement ("Lyrics")->addTextElement (lrcText_);
     copyXmlToBinary (xml, destData);
 }
@@ -132,12 +149,14 @@ void KaraokeProcessor::setStateInformation (const void* data, int sizeInBytes)
     const auto offset = xml->getDoubleAttribute ("offset", 0.0);
     const auto scale = (float) xml->getDoubleAttribute ("fontScale", 1.0);
     const auto remote = xml->getBoolAttribute ("remote", true);
+    const auto playlist = xml->getBoolAttribute ("playlist", false);
     juce::String lyrics;
     if (auto* l = xml->getChildByName ("Lyrics"))
         lyrics = l->getAllSubText();
 
-    auto apply = [this, offset, scale, lyrics, remote]
+    auto apply = [this, offset, scale, lyrics, remote, playlist]
     {
+        playlistMode_ = playlist;
         model_.setUserOffset (offset);
         if (remote != remoteEnabled_) setRemoteEnabled (remote);
         fontScale_ = juce::jlimit (0.5f, 2.5f, scale);

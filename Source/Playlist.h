@@ -1,0 +1,57 @@
+#pragma once
+
+#include "LrcParser.h"
+
+#include <string>
+#include <vector>
+
+namespace karaoke
+{
+
+// Song header lines look like "♫ Title ♫". They are ordinary LRC lines (other players show them as a
+// title card); the plugin uses them as song/section boundaries in Playlist mode.
+bool isHeaderText (const std::string& text);
+std::string headerTitle (const std::string& text);
+std::string makeHeaderText (const std::string& title);
+
+struct Section
+{
+    int first = 0;          // index of first line (the header, if any)
+    int end = 0;            // one past the last line
+    double start = 0.0;     // time of first line
+    std::string title;      // empty for untitled leading section
+    bool hasHeader = false;
+};
+
+/** Splits lyrics into sections at header lines. Lines before the first header form an untitled section. */
+std::vector<Section> findSections (const Lyrics& lyrics);
+
+/** Index of the last section starting at or before t, or -1. */
+int sectionIndexAt (const std::vector<Section>& sections, double t);
+
+/** Time of the last line/word in the section. */
+double sectionEndTime (const Lyrics& lyrics, const Section& section);
+
+Lyrics shiftAll (const Lyrics& lyrics, double delta);
+
+/** Shifts one section by delta seconds; with ripple, every following line moves too. */
+Lyrics shiftSection (const Lyrics& lyrics, int sectionIndex, double delta, bool ripple);
+
+struct InsertResult
+{
+    Lyrics lyrics;
+    double overlap = 0.0;  // seconds the new song runs into the following one (0 if none)
+};
+
+/**
+ * Inserts a song so that its time 0 lands at `at` (the song's own [offset:] is baked in), preceded by a header.
+ * replaceSection >= 0 removes that section first and inserts at its start instead of `at`.
+ * pushLater > 0 moves every existing line after the insertion point later by that amount.
+ */
+InsertResult insertSong (const Lyrics& base, const Lyrics& song, double at, const std::string& title,
+                         int replaceSection = -1, double pushLater = 0.0);
+
+/** Replaces a section's lyric lines (keeps its header) with the given absolute-time lines. */
+Lyrics replaceSectionLines (const Lyrics& lyrics, int sectionIndex, const std::vector<LyricLine>& lines);
+
+} // namespace karaoke

@@ -1,6 +1,7 @@
 // Minimal dependency-free test runner for the karaoke core.
 #include "LrcParser.h"
 #include "LyricsModel.h"
+#include "Playlist.h"
 #include "RemoteJson.h"
 #include "TapSyncRecorder.h"
 
@@ -153,8 +154,81 @@ static void testJson()
     CHECK (makeLyricsJson (Lyrics {}, 0, 0) == "{\"version\":0,\"offset\":0.000,\"title\":\"\",\"artist\":\"\",\"lines\":[]}");
 }
 
+static void testPlaylist()
+{
+    const std::string N = "\xe2\x99\xab";
+    CHECK (makeHeaderText (" Song B ") == N + " Song B " + N);
+    CHECK (isHeaderText ("  " + N + " X " + N + " "));
+    CHECK (! isHeaderText (N + N));
+    CHECK (! isHeaderText ("\xe2\x99\xaa intro \xe2\x99\xaa"));  // single-note lines are normal lyrics
+    CHECK (headerTitle (N + "  Song C " + N) == "Song C");
+    CHECK (headerTitle ("plain").empty());
+
+    // Empty base: insert creates header + shifted lines; song's own [offset:] is baked
+    const auto song = parseLrc ("[ti:One]\n[offset:500]\n[00:01.00]a\n[00:02.00]<00:02.00>b <00:02.50>c");
+    auto r = insertSong (Lyrics {}, song, 10.0, "One");
+    CHECK (r.overlap == 0.0);
+    CHECK (r.lyrics.lines.size() == 3);
+    CHECK (isHeaderText (r.lyrics.lines[0].text) && near (r.lyrics.lines[0].time, 10.0));
+    CHECK (near (r.lyrics.lines[1].time, 10.5));
+    CHECK (near (r.lyrics.lines[2].words[1].time, 12.0));
+
+    // Untitled leading section + headed sections
+    auto base = parseLrc ("[00:00.00]intro\n[00:05.00]x");
+    auto two = insertSong (base, parseLrc ("[00:00.00]p\n[00:03.00]q"), 20.0, "Two").lyrics;
+    auto secs = findSections (two);
+    CHECK (secs.size() == 2);
+    CHECK (! secs[0].hasHeader && secs[0].first == 0 && secs[0].end == 2);
+    CHECK (secs[1].hasHeader && secs[1].title == "Two" && near (secs[1].start, 20.0) && secs[1].end == 5);
+    CHECK (sectionIndexAt (secs, -1.0) == -1);
+    CHECK (sectionIndexAt (secs, 19.9) == 0);
+    CHECK (sectionIndexAt (secs, 20.0) == 1);
+    CHECK (near (sectionEndTime (two, secs[1]), 23.0));
+    CHECK (findSections (Lyrics {}).empty());
+    CHECK (sectionIndexAt ({}, 5.0) == -1);
+
+    // Overlap detection + push later
+    auto three = insertSong (two, parseLrc ("[00:00.00]m\n[00:12.00]n"), 10.0, "Mid");
+    CHECK (near (three.overlap, 3.0));  // ends 22 + 1s gap - next start 20
+    auto pushed = insertSong (two, parseLrc ("[00:00.00]m\n[00:12.00]n"), 10.0, "Mid", -1, three.overlap);
+    auto ps = findSections (pushed.lyrics);
+    CHECK (ps.size() == 3 && ps[1].title == "Mid" && near (ps[2].start, 23.0));
+
+    // Shift a section with and without ripple
+    auto noRipple = shiftSection (pushed.lyrics, 1, 1.0, false);
+    auto nr = findSections (noRipple);
+    CHECK (near (nr[1].start, 11.0) && near (nr[2].start, 23.0));
+    auto ripple = shiftSection (pushed.lyrics, 1, -1.0, true);
+    auto rr = findSections (ripple);
+    CHECK (near (rr[1].start, 9.0) && near (rr[2].start, 22.0) && near (rr[0].start, 0.0));
+    CHECK (shiftSection (pushed.lyrics, 9, 1.0, true).lines.size() == pushed.lyrics.lines.size());
+    CHECK (near (shiftAll (base, -2.0).lines[0].time, 0.0));  // clamped at 0
+    CHECK (near (shiftAll (base, -2.0).lines[1].time, 3.0));
+
+    // Replace a section: keeps position, swaps content
+    auto rep = insertSong (pushed.lyrics, parseLrc ("[00:00.00]z"), 99.0, "New", 1);
+    auto rs = findSections (rep.lyrics);
+    CHECK (rs.size() == 3 && rs[1].title == "New" && near (rs[1].start, 10.0) && rs[1].end - rs[1].first == 2);
+
+    // Song that already carries a header is not double-headed
+    auto again = insertSong (Lyrics {}, parseLrc ("[00:00.00]" + N + " Own " + N + "\n[00:01.00]k"), 5.0, "Ignored");
+    CHECK (again.lyrics.lines.size() == 2 && headerTitle (again.lyrics.lines[0].text) == "Own");
+
+    // Replace section lines (tap sync) keeps header
+    auto tapped = replaceSectionLines (two, 1, { { 21.0, "p2", {} }, { 22.0, "q2", {} } });
+    auto ts = findSections (tapped);
+    CHECK (ts[1].end - ts[1].first == 3 && tapped.lines[ts[1].first + 1].text == "p2");
+    auto tapped0 = replaceSectionLines (two, 0, { { 1.0, "only", {} } });
+    CHECK (tapped0.lines[0].text == "only" && findSections (tapped0).size() == 2);
+    CHECK (replaceSectionLines (two, 7, {}).lines.size() == two.lines.size());
+
+    // Round trip through LRC keeps sections
+    CHECK (findSections (parseLrc (toLrc (pushed.lyrics))).size() == 3);
+}
+
 int main()
 {
+    testPlaylist();
     testJson();
     testTimestamps();
     testParse();

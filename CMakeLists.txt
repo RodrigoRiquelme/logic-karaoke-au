@@ -12,7 +12,8 @@ add_library(karaoke_core STATIC
     Source/LrcParser.cpp
     Source/LyricsModel.cpp
     Source/TapSyncRecorder.cpp
-    Source/RemoteJson.cpp)
+    Source/RemoteJson.cpp
+    Source/Playlist.cpp)
 target_include_directories(karaoke_core PUBLIC Source)
 set_target_properties(karaoke_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

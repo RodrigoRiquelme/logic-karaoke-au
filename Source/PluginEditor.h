@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LyricsView.h"
+#include "Playlist.h"
 #include "PluginProcessor.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -41,6 +42,27 @@ private:
     juce::ToggleButton remoteToggle_ { "Remote" };
     juce::TextButton remoteUrl_;  // click to copy URL
     void refreshRemote();
+
+    // Playlist mode
+    juce::ToggleButton playlistToggle_ { "Playlist" }, rippleToggle_ { "Ripple" };
+    juce::TextButton pasteAtBtn_ { "Paste at playhead" }, plUndoBtn_ { "Undo" };
+    std::vector<juce::String> undoStack_;
+    juce::String sectionBase_;   // LRC text before the current section-offset edit
+    int sectionIdx_ = -1;
+    bool sectionEditPushed_ = false;
+    int tapSectionIdx_ = -1;
+    juce::String tapBaseText_;
+
+    void setPlaylistMode (bool on);
+    void rebaseSection();
+    int currentSectionIndex() const;
+    void applySectionOffset();
+    void pushUndo (const juce::String& text);
+    void undoPlaylist();
+    void pasteAtPlayhead();
+    void commitInsert (const karaoke::Lyrics& song, double at, const std::string& title, int replaceIdx);
+    void setLyricsFrom (const karaoke::Lyrics& l);
+    void updateOffsetLabel();
     std::unique_ptr<juce::FileChooser> chooser_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KaraokeEditor)

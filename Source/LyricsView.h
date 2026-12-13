@@ -12,6 +12,7 @@ public:
     void setModel (const karaoke::LyricsModel* m) { model_ = m; }
     void setRecorder (const karaoke::TapSyncRecorder* r) { recorder_ = r; }
     void setFontScale (float s) { fontScale_ = s; }
+    void setPlaylist (bool on) { playlist_ = on; repaint(); }
 
     /** Call at frame rate. Returns true if a repaint was triggered. */
     bool update (double hostSeconds);
@@ -22,7 +23,7 @@ private:
     void paintLyrics (juce::Graphics&);
     void paintTapSync (juce::Graphics&);
     void drawLine (juce::Graphics&, const juce::String& text, float y, float baseHeight,
-                   float alpha, bool current, float fill);
+                   float alpha, bool current, float fill, juce::Colour idle);
     float fillFraction (const karaoke::LyricLine&, const juce::Font&) const;
 
     const karaoke::LyricsModel* model_ = nullptr;
@@ -30,4 +31,5 @@ private:
     karaoke::Position pos_;
     float scroll_ = 0.0f;
     float fontScale_ = 1.0f;
+    bool playlist_ = false;
 };

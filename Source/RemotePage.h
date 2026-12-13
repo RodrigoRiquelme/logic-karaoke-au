@@ -22,6 +22,11 @@ inline const char* const kRemotePageHtml = R"HTML(<!doctype html>
           font-size: calc(5.5vmin * var(--scale)); opacity: .4; transition: opacity .3s, font-size .3s; }
   .line.cur { opacity: 1; font-size: calc(8vmin * var(--scale)); }
   .line.past { opacity: .25; }
+  .line.hdr { color: var(--sung); font-size: calc(4vmin * var(--scale)); opacity: .8; }
+  .line.hdr.cur { opacity: 1; font-size: calc(5.5vmin * var(--scale)); }
+  #cue { position: absolute; left: 0; right: 0; top: 18%; text-align: center; color: var(--sung);
+         font-size: 6vmin; opacity: 0; transition: opacity .3s; }
+  #cue.on { opacity: .85; }
   .fill { background: linear-gradient(90deg, var(--sung) var(--p, 0%), var(--idle) var(--p, 0%));
           -webkit-background-clip: text; background-clip: text; color: transparent; }
   #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: .5rem; align-items: center;
@@ -37,7 +42,7 @@ inline const char* const kRemotePageHtml = R"HTML(<!doctype html>
 </style>
 </head>
 <body>
-<div id="stage"><div id="lines"></div><div id="empty">Waiting for lyrics from Logic…</div></div>
+<div id="stage"><div id="lines"></div><div id="cue">♪</div><div id="empty">Waiting for lyrics from Logic…</div></div>
 <div id="bar">
   <span id="dot"></span><span id="title"></span><span id="clock">00:00</span>
   <button id="smaller" aria-label="Smaller text">A−</button>
@@ -65,11 +70,18 @@ inline const char* const kRemotePageHtml = R"HTML(<!doctype html>
   const findIdx = (arr, q) => { let lo = 0, hi = arr.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid].t <= q) lo = mid + 1; else hi = mid; } return lo - 1; };
   const lineEnd = i => { const L = lyrics.lines; if (i + 1 < L.length) return L[i + 1].t; const l = L[i]; return (l.words.length ? Math.max(l.t, l.words[l.words.length - 1].t) : l.t) + LAST; };
   const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+  const isHeader = s => { s = (s || '').trim(); return s.length > 2 && s.startsWith('♫') && s.endsWith('♫'); };
+  const headerTitle = s => s.trim().slice(1, -1).trim();
+  let fileTitle = '';
 
   function build() {
     linesEl.innerHTML = ''; els = []; cur = -2;
     for (const l of lyrics.lines) {
       const div = document.createElement('div'); div.className = 'line';
+      if (isHeader(l.text)) {
+        div.className = 'line hdr'; div.header = headerTitle(l.text); div.textContent = l.text;
+        linesEl.appendChild(div); els.push(div); continue;
+      }
       if (l.words.length) {
         div.words = l.words.map(w => { const s = document.createElement('span'); s.className = 'fill'; s.textContent = w.text; div.appendChild(s); return s; });
       } else {
@@ -78,7 +90,8 @@ inline const char* const kRemotePageHtml = R"HTML(<!doctype html>
       linesEl.appendChild(div); els.push(div);
     }
     $('empty').style.display = lyrics.lines.length ? 'none' : 'flex';
-    $('title').textContent = [lyrics.title, lyrics.artist].filter(Boolean).join(' — ');
+    fileTitle = [lyrics.title, lyrics.artist].filter(Boolean).join(' — ');
+    $('title').textContent = fileTitle;
   }
 
   const hostNow = () => base.playing ? base.t + (performance.now() - base.at) / 1000 : base.t;
@@ -91,17 +104,22 @@ inline const char* const kRemotePageHtml = R"HTML(<!doctype html>
       if (i !== cur) {
         els.forEach((e, k) => {
           e.classList.toggle('cur', k === i); e.classList.toggle('past', k < i);
+          if (e.header !== undefined) return;
           const spans = e.words || [e.single];
           if (k !== i) spans.forEach(s => s.style.setProperty('--p', k < i ? '100%' : '0%'));
         });
         cur = i;
+        let song = '';
+        for (let k = i; k >= 0; k--) if (els[k].header !== undefined) { song = els[k].header; break; }
+        $('title').textContent = song ? '♫ ' + song : fileTitle;
+        $('cue').classList.toggle('on', i < 0 || (els[i] && els[i].header !== undefined));
         const target = els[Math.max(0, i)];
         requestAnimationFrame(() => {
           const y = stage.clientHeight * 0.42 - (target.offsetTop + target.offsetHeight / 2);
           linesEl.style.transform = 'translateY(' + y + 'px)';
         });
       }
-      if (i >= 0) {
+      if (i >= 0 && els[i].header === undefined) {
         const l = L[i], e = els[i], end = lineEnd(i);
         if (l.words.length) {
           const wi = findIdx(l.words, q);

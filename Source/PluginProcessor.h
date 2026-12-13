@@ -53,6 +53,13 @@ public:
     void setFontScale (float scale);
     float getFontScale() const { return fontScale_; }
 
+    // Playlist mode (UI option; lyrics stay a single LRC with "♫ Title ♫" section headers).
+    void setPlaylistMode (bool on);
+    bool isPlaylistMode() const { return playlistMode_; }
+
+    /** Current playhead position on the lyric timeline (host time + file offset + user offset). */
+    double lyricTimeNow() const;
+    double hostToLyricTime (double hostSeconds) const;
     // Browser remote view (http://<mac-ip>:<port>) for iPad/iPhone on the same network.
     static constexpr int kRemoteBasePort = 8765;
     void setRemoteEnabled (bool enabled);
@@ -71,6 +78,7 @@ private:
     juce::String lrcText_;
     karaoke::LyricsModel model_;
     float fontScale_ = 1.0f;
+    bool playlistMode_ = false;
 
     bool remoteEnabled_ = true;
     juce::CriticalSection remoteLock_;

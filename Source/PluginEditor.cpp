@@ -29,7 +29,11 @@ KaraokeEditor::KaraokeEditor (KaraokeProcessor& p)
     offsetSlider_.setDoubleClickReturnValue (true, 0.0);
     offsetSlider_.setTooltip ("Positive = lyrics appear earlier");
     offsetSlider_.setValue (proc_.model().userOffset(), juce::dontSendNotification);
-    offsetSlider_.onValueChange = [this] { proc_.setUserOffset (offsetSlider_.getValue()); };
+    offsetSlider_.onValueChange = [this]
+    {
+        if (proc_.isPlaylistMode()) applySectionOffset();
+        else proc_.setUserOffset (offsetSlider_.getValue());
+    };
 
     fontSlider_.setSliderStyle (juce::Slider::LinearHorizontal);
     fontSlider_.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
@@ -67,6 +71,25 @@ KaraokeEditor::KaraokeEditor (KaraokeProcessor& p)
     addAndMakeVisible (remoteUrl_);
     refreshRemote();
 
+    playlistToggle_.setTooltip ("Playlist mode: paste several songs into one LRC and adjust each song separately");
+    rippleToggle_.setTooltip ("When shifting a song, move all following songs too");
+    pasteAtBtn_.setTooltip ("Add the LRC in the clipboard as a new song starting at the playhead");
+    plUndoBtn_.setTooltip ("Undo the last playlist edit");
+    for (auto* c : std::initializer_list<juce::Button*> { &playlistToggle_, &rippleToggle_, &pasteAtBtn_, &plUndoBtn_ })
+    {
+        c->setWantsKeyboardFocus (false);
+        addAndMakeVisible (c);
+    }
+    pasteAtBtn_.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff3a3260));
+    playlistToggle_.setToggleState (proc_.isPlaylistMode(), juce::dontSendNotification);
+    playlistToggle_.onClick = [this] { setPlaylistMode (playlistToggle_.getToggleState()); };
+    rippleToggle_.onClick   = [this] { rebaseSection(); };
+    pasteAtBtn_.onClick     = [this] { pasteAtPlayhead(); };
+    plUndoBtn_.onClick      = [this] { undoPlaylist(); };
+    view_.setPlaylist (proc_.isPlaylistMode());
+    if (proc_.isPlaylistMode())
+        rebaseSection();
+
     proc_.addChangeListener (this);
 
     setWantsKeyboardFocus (true);
@@ -93,7 +116,18 @@ void KaraokeEditor::resized()
     auto r = getLocalBounds();
     auto top = r.removeFromTop (26).reduced (6, 2);
     remoteToggle_.setBounds (top.removeFromLeft (80));
-    remoteUrl_.setBounds (top.removeFromLeft (260));
+    remoteUrl_.setBounds (top.removeFromLeft (juce::jmin (230, juce::jmax (0, top.getWidth() - 330))));
+
+    const bool playlist = proc_.isPlaylistMode();
+    playlistToggle_.setBounds (top.removeFromRight (80));
+    for (auto* c : std::initializer_list<juce::Component*> { &rippleToggle_, &pasteAtBtn_, &plUndoBtn_ })
+        c->setVisible (playlist);
+    if (playlist)
+    {
+        rippleToggle_.setBounds (top.removeFromRight (72));
+        plUndoBtn_.setBounds (top.removeFromRight (56).reduced (2, 0));
+        pasteAtBtn_.setBounds (top.removeFromRight (150).reduced (2, 0));
+    }
     auto bar = r.removeFromBottom (40).reduced (6);
 
     const bool tapping = recorder_.isActive();
@@ -126,7 +160,12 @@ bool KaraokeEditor::keyPressed (const juce::KeyPress& key)
     {
         if (key == juce::KeyPress::spaceKey || key == juce::KeyPress::returnKey) { doTap(); return true; }
         if (key == juce::KeyPress::backspaceKey) { recorder_.undo(); refreshButtons(); return true; }
-        if (key == juce::KeyPress::escapeKey) { recorder_.cancel(); refreshButtons(); return true; }
+        if (key == juce::KeyPress::escapeKey) { recorder_.cancel(); tapSectionIdx_ = -1; refreshButtons(); return true; }
+    }
+    if (proc_.isPlaylistMode() && key == juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0))
+    {
+        undoPlaylist();
+        return true;
     }
     return false;
 }
@@ -140,12 +179,180 @@ void KaraokeEditor::timerCallback()
                                                        : juce::CharPointer_UTF8 ("\xe2\x96\xa0 ")) + t;
     if (status_.getText() != s)
         status_.setText (s, juce::dontSendNotification);
+
+    if (proc_.isPlaylistMode())
+    {
+        const auto label = "Paste at " + juce::String (juce::CharPointer_UTF8 ("\xe2\x96\xb6 "))
+                           + juce::String (karaoke::formatTimestamp (proc_.lyricTimeNow())).dropLastCharacters (3);
+        if (pasteAtBtn_.getButtonText() != label)
+            pasteAtBtn_.setButtonText (label);
+
+        // Section offset always targets the song under the playhead.
+        if (! recorder_.isActive() && ! offsetSlider_.isMouseButtonDown() && currentSectionIndex() != sectionIdx_)
+            rebaseSection();
+    }
+}
+
+int KaraokeEditor::currentSectionIndex() const
+{
+    const auto secs = karaoke::findSections (proc_.model().lyrics());
+    if (secs.empty()) return -1;
+    return juce::jmax (0, karaoke::sectionIndexAt (secs, proc_.lyricTimeNow()));
+}
+
+void KaraokeEditor::updateOffsetLabel()
+{
+    const bool playlist = proc_.isPlaylistMode();
+    offsetLabel_.setText (playlist ? "Shift" : "Offset", juce::dontSendNotification);
+    offsetSlider_.setTooltip (playlist ? "Shift the current song (positive = earlier). Edits the LRC; Cmd+Z to undo"
+                                       : "Positive = lyrics appear earlier");
+}
+
+void KaraokeEditor::setLyricsFrom (const karaoke::Lyrics& l)
+{
+    proc_.setLrcText (juce::String::fromUTF8 (karaoke::toLrc (l).c_str()));
+}
+
+void KaraokeEditor::pushUndo (const juce::String& text)
+{
+    undoStack_.push_back (text);
+    if (undoStack_.size() > 50)
+        undoStack_.erase (undoStack_.begin());
+}
+
+void KaraokeEditor::undoPlaylist()
+{
+    if (undoStack_.empty()) return;
+    const auto text = undoStack_.back();
+    undoStack_.pop_back();
+    proc_.setLrcText (text);
+    rebaseSection();
+    refreshButtons();
+}
+
+void KaraokeEditor::rebaseSection()
+{
+    sectionBase_ = proc_.getLrcText();
+    sectionIdx_ = currentSectionIndex();
+    sectionEditPushed_ = false;
+    if (proc_.isPlaylistMode())
+        offsetSlider_.setValue (0.0, juce::dontSendNotification);
+    updateOffsetLabel();
+}
+
+void KaraokeEditor::applySectionOffset()
+{
+    if (sectionIdx_ < 0) return;
+    if (! sectionEditPushed_)
+    {
+        pushUndo (sectionBase_);
+        sectionEditPushed_ = true;
+    }
+    const auto base = karaoke::parseLrc (sectionBase_.toStdString());
+    setLyricsFrom (karaoke::shiftSection (base, sectionIdx_, -offsetSlider_.getValue(), rippleToggle_.getToggleState()));
+}
+
+void KaraokeEditor::setPlaylistMode (bool on)
+{
+    if (on && proc_.model().userOffset() != 0.0)
+    {
+        // Bake the single-song view offset into the file so the playlist LRC matches what you see.
+        pushUndo (proc_.getLrcText());
+        const auto baked = karaoke::shiftAll (proc_.model().lyrics(), -proc_.model().userOffset());
+        proc_.setUserOffset (0.0);
+        setLyricsFrom (baked);
+    }
+    proc_.setPlaylistMode (on);
+    if (! on)
+        offsetSlider_.setValue (proc_.model().userOffset(), juce::dontSendNotification);
+    rebaseSection();
+    refreshButtons();
+}
+
+void KaraokeEditor::pasteAtPlayhead()
+{
+    const auto clip = juce::SystemClipboard::getTextFromClipboard();
+    const auto song = karaoke::parseLrc (clip.toStdString());
+    if (song.empty())
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "No timestamps found",
+            "Copy an LRC with [mm:ss.xx] timestamps first (for example from lrclib.net).");
+        return;
+    }
+
+    const auto& cur = proc_.model().lyrics();
+    const double at = proc_.lyricTimeNow();
+    const auto secs = karaoke::findSections (cur);
+    const int idx = karaoke::sectionIndexAt (secs, at);
+    const bool inside = idx >= 0 && at <= karaoke::sectionEndTime (cur, secs[(size_t) idx]) + 0.5;
+
+    std::string title = song.title;
+    if (title.empty()) title = "Song " + std::to_string (secs.size() + (inside ? 0 : 1));
+
+    if (! inside)
+    {
+        commitInsert (song, at, title, -1);
+        return;
+    }
+
+    const auto existing = secs[(size_t) idx].title.empty() ? std::string ("this song") : secs[(size_t) idx].title;
+    const auto newTitle = song.title.empty() ? existing : song.title;
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                      .withIconType (juce::MessageBoxIconType::QuestionIcon)
+                                      .withTitle ("Playhead is inside \"" + juce::String::fromUTF8 (existing.c_str()) + "\"")
+                                      .withMessage ("Insert the new song at the playhead, or replace that song (keeping its start time)?")
+                                      .withButton ("Insert here")
+                                      .withButton ("Replace")
+                                      .withButton ("Cancel"),
+        [safe = juce::Component::SafePointer<KaraokeEditor> (this), song, at, title, newTitle, idx] (int result)
+        {
+            if (safe == nullptr) return;
+            if (result == 1) safe->commitInsert (song, at, title, -1);
+            else if (result == 2) safe->commitInsert (song, at, newTitle, idx);
+        });
+}
+
+void KaraokeEditor::commitInsert (const karaoke::Lyrics& song, double at, const std::string& title, int replaceIdx)
+{
+    const auto cur = proc_.model().lyrics();
+    const auto res = karaoke::insertSong (cur, song, at, title, replaceIdx);
+
+    auto finish = [this] (const karaoke::Lyrics& l)
+    {
+        pushUndo (proc_.getLrcText());
+        setLyricsFrom (l);
+        rebaseSection();
+        refreshButtons();
+    };
+
+    if (res.overlap <= 0.0)
+    {
+        finish (res.lyrics);
+        return;
+    }
+
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                      .withIconType (juce::MessageBoxIconType::WarningIcon)
+                                      .withTitle ("Songs overlap")
+                                      .withMessage ("The new song runs " + juce::String (res.overlap, 1)
+                                                    + " s into the next one. Push the following songs later?")
+                                      .withButton ("Push later songs")
+                                      .withButton ("Keep overlap"),
+        [safe = juce::Component::SafePointer<KaraokeEditor> (this), cur, song, at, title, replaceIdx, res, finish] (int result)
+        {
+            if (safe == nullptr) return;
+            if (result == 1) finish (karaoke::insertSong (cur, song, at, title, replaceIdx, res.overlap).lyrics);
+            else finish (res.lyrics);
+        });
 }
 
 void KaraokeEditor::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     view_.setFontScale (proc_.getFontScale());
-    offsetSlider_.setValue (proc_.model().userOffset(), juce::dontSendNotification);
+    view_.setPlaylist (proc_.isPlaylistMode());
+    playlistToggle_.setToggleState (proc_.isPlaylistMode(), juce::dontSendNotification);
+    if (! proc_.isPlaylistMode())
+        offsetSlider_.setValue (proc_.model().userOffset(), juce::dontSendNotification);
     fontSlider_.setValue (proc_.getFontScale(), juce::dontSendNotification);
     refreshRemote();
     refreshButtons();
@@ -167,6 +374,7 @@ void KaraokeEditor::refreshButtons()
     tapSyncBtn_.setButtonText (tapping ? (recorder_.isComplete() ? "Finish" : "Stop") : "Tap Sync");
     tapBtn_.setEnabled (tapping && ! recorder_.isComplete());
     undoBtn_.setEnabled (tapping && recorder_.nextIndex() > 0);
+    plUndoBtn_.setEnabled (! undoStack_.empty());
     saveBtn_.setEnabled (proc_.getLrcText().isNotEmpty());
     resized();
     view_.repaint();
@@ -177,7 +385,18 @@ void KaraokeEditor::ingestText (const juce::String& text, const juce::String& so
     if (karaoke::looksLikeLrc (text.toStdString()))
     {
         plainText_.clear();
+        if (proc_.isPlaylistMode())
+            pushUndo (proc_.getLrcText());
         proc_.setLrcText (text);
+
+        // A file that already contains song headers is a playlist: switch the mode on for it.
+        bool hasHeaders = false;
+        for (const auto& l : proc_.model().lyrics().lines)
+            hasHeaders = hasHeaders || karaoke::isHeaderText (l.text);
+        if (hasHeaders && ! proc_.isPlaylistMode())
+            setPlaylistMode (true);
+        else
+            rebaseSection();
     }
     else if (text.trim().isNotEmpty())
     {
@@ -224,7 +443,16 @@ void KaraokeEditor::toggleTapSync()
 {
     if (recorder_.isActive())
     {
-        if (recorder_.nextIndex() > 0)
+        if (recorder_.nextIndex() > 0 && tapSectionIdx_ >= 0)
+        {
+            // Playlist: replace only the tapped song's lines (times converted to the lyric timeline).
+            auto lines = recorder_.result().lines;
+            for (auto& l : lines) l.time = proc_.hostToLyricTime (l.time);
+            pushUndo (tapBaseText_);
+            setLyricsFrom (karaoke::replaceSectionLines (karaoke::parseLrc (tapBaseText_.toStdString()), tapSectionIdx_, lines));
+            rebaseSection();
+        }
+        else if (recorder_.nextIndex() > 0)
         {
             auto result = recorder_.result();
             const auto current = proc_.model().lyrics();
@@ -234,10 +462,26 @@ void KaraokeEditor::toggleTapSync()
             plainText_.clear();
         }
         recorder_.cancel();
+        tapSectionIdx_ = -1;
     }
     else
     {
         juce::String source = plainText_;
+        tapSectionIdx_ = -1;
+        if (proc_.isPlaylistMode() && source.isEmpty())
+        {
+            const auto& lyr = proc_.model().lyrics();
+            const auto secs = karaoke::findSections (lyr);
+            const int idx = currentSectionIndex();
+            if (idx >= 0)
+            {
+                for (int i = secs[(size_t) idx].first; i < secs[(size_t) idx].end; ++i)
+                    if (! karaoke::isHeaderText (lyr.lines[(size_t) i].text))
+                        source << juce::String::fromUTF8 (lyr.lines[(size_t) i].text.c_str()) << "\n";
+                tapSectionIdx_ = idx;
+                tapBaseText_ = proc_.getLrcText();
+            }
+        }
         if (source.isEmpty())
             source = proc_.getLrcText();  // re-sync existing lyrics
         if (source.trim().isEmpty())

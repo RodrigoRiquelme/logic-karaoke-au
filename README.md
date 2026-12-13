@@ -29,6 +29,14 @@ auval -v aumi Krok Rodr
 4. No timestamps? Press **Tap Sync**, play the song, and press **TAP** / space at the start of each line
    (Backspace = undo, Esc = cancel). Press **Finish**, then **Save .lrc** to export.
 
+## Playlist mode (optional)
+Tick **Playlist** (top-right) to build one LRC out of several songs:
+- **Paste at ▶ playhead** adds the copied LRC as a new song starting at the playhead, with a yellow `♫ Title ♫` header line.
+  If the playhead is inside a song you can *Insert* or *Replace* it. Overlaps offer to push later songs.
+- **Shift** (the offset slider) moves only the song under the playhead and writes it into the LRC.
+  **Ripple** moves the following songs too. **Undo** / Cmd+Z reverts edits.
+- **Tap Sync** retimes just the current song. **Save .lrc** exports the whole playlist; loading it again restores the songs.
+
 ## iPad / iPhone view
 With **Remote** ticked (top-left of the plugin), open the address shown (e.g. `http://192.168.1.20:8765`)
 in Safari on a device on the same Wi-Fi. Click the address in the plugin to copy it. Each plugin instance uses the next free

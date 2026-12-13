@@ -1,4 +1,5 @@
 #include "LyricsView.h"
+#include "Playlist.h"
 
 #include <cmath>
 
@@ -65,7 +66,7 @@ float LyricsView::fillFraction (const karaoke::LyricLine& line, const juce::Font
 }
 
 void LyricsView::drawLine (juce::Graphics& g, const juce::String& text, float y, float baseHeight,
-                           float alpha, bool current, float fill)
+                           float alpha, bool current, float fill, juce::Colour idle)
 {
     if (alpha <= 0.01f || text.isEmpty()) return;
 
@@ -82,7 +83,7 @@ void LyricsView::drawLine (juce::Graphics& g, const juce::String& text, float y,
     const auto area = juce::Rectangle<float> (x, y - font.getHeight() * 0.5f, tw + 2.0f, font.getHeight());
 
     g.setFont (font);
-    g.setColour (kIdle.withAlpha (alpha));
+    g.setColour (idle.withAlpha (alpha));
     g.drawText (text, area, juce::Justification::centredLeft, false);
 
     if (current && fill > 0.0f)
@@ -124,13 +125,37 @@ void LyricsView::paintLyrics (juce::Graphics& g)
         const float size = current ? base : base * 0.72f;
         const auto& line = lines[(size_t) i];
         const auto text = juce::String::fromUTF8 (line.text.c_str());
-        drawLine (g, text, y, size, alpha, current, current ? fillFraction (line, makeFont (size)) : 0.0f);
+        if (karaoke::isHeaderText (line.text))
+        {
+            // Song header (playlist): yellow title card, no karaoke fill.
+            drawLine (g, text, y, size * 0.7f, current ? 1.0f : alpha * 1.3f, false, 0.0f, kSung);
+            continue;
+        }
+        drawLine (g, text, y, size, alpha, current, current ? fillFraction (line, makeFont (size)) : 0.0f, kIdle);
     }
 
-    if (pos_.lineIndex < 0)
+    const bool onHeader = pos_.lineIndex >= 0 && karaoke::isHeaderText (lines[(size_t) pos_.lineIndex].text);
+    if (playlist_ && pos_.lineIndex >= 0)
     {
-        const double wait = lines.front().time;
-        juce::ignoreUnused (wait);
+        // Current song name, top-left.
+        juce::String title;
+        for (int i = pos_.lineIndex; i >= 0; --i)
+            if (karaoke::isHeaderText (lines[(size_t) i].text))
+            {
+                title = juce::String::fromUTF8 (karaoke::headerTitle (lines[(size_t) i].text).c_str());
+                break;
+            }
+        if (title.isNotEmpty())
+        {
+            g.setColour (kSung.withAlpha (0.7f));
+            g.setFont (makeFont (13.0f));
+            g.drawText (juce::String (juce::CharPointer_UTF8 ("\xe2\x99\xab ")) + title,
+                        getLocalBounds().reduced (12, 6).removeFromTop (18), juce::Justification::centredLeft);
+        }
+    }
+
+    if (pos_.lineIndex < 0 || onHeader)
+    {
         g.setColour (kSung.withAlpha (0.8f));
         g.setFont (makeFont (base * 0.5f));
         g.drawText (juce::CharPointer_UTF8 ("\xe2\x99\xaa"), getLocalBounds().withHeight ((int) (centreY - spacing)),
@@ -164,7 +189,7 @@ void LyricsView::paintTapSync (juce::Graphics& g)
             g.setColour (kTapNext.withAlpha (0.15f));
             g.fillRoundedRectangle (12.0f, centreY - base * 0.75f, (float) getWidth() - 24.0f, base * 1.5f, 8.0f);
         }
-        drawLine (g, text, centreY + rel * spacing, isNext ? base : base * 0.72f, alpha, false, 0.0f);
+        drawLine (g, text, centreY + rel * spacing, isNext ? base : base * 0.72f, alpha, false, 0.0f, kIdle);
     }
 
     if (recorder_->isComplete())
