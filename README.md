@@ -44,6 +44,7 @@ With **Remote** ticked (top-left of the plugin), open the address shown (e.g. `h
 in Safari on a device on the same Wi-Fi. Click the address in the plugin to copy it. Each plugin instance uses the next free
 port (8765–8774). Tip: Share → *Add to Home Screen* gives a full-screen view. The first time, macOS may ask
 whether Logic can accept incoming network connections — allow it.
+Swipe (or scroll) the lyrics to browse without moving Logic; tap **Follow playhead** or press play to return.
 
 Supports standard LRC, multiple timestamps per line, `[offset:]`, `[ti:]`, `[ar:]`, and enhanced word tags
 (`<mm:ss.xx>word`) for word-by-word highlighting.
