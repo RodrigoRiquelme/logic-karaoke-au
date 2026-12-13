@@ -210,6 +210,8 @@ void KaraokeEditor::timerCallback()
                                                        : juce::CharPointer_UTF8 ("\xe2\x96\xa0 ")) + t;
     if (status_.getText() != s)
         status_.setText (s, juce::dontSendNotification);
+    status_.setTooltip ("Logic processes this track " + juce::String (juce::roundToInt (proc_.getProcessingAheadSeconds() * 1000.0))
+                        + " ms ahead of playback (compensated)");
 
     if (proc_.isPlaylistMode())
     {

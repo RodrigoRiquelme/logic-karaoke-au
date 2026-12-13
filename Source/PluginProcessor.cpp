@@ -3,6 +3,33 @@
 #include "RemoteJson.h"
 #include "RemotePage.h"
 
+#include <time.h>
+
+namespace
+{
+// Same clock as AudioTimeStamp::mHostTime (mach_absolute_time) converted to nanoseconds.
+std::int64_t nowNs() { return (std::int64_t) clock_gettime_nsec_np (CLOCK_UPTIME_RAW); }
+
+constexpr double kMaxAheadSeconds = 5.0;  // sanity limit for the look-ahead correction
+}
+
+double KaraokeProcessor::getHostTimeSeconds() const
+{
+    // Logic renders non-live tracks ahead of playback, so the block position can be ahead of what you hear.
+    // The block's host time says when it will actually be heard; use it to get the audible position.
+    const double t = hostTime_.load();
+    const auto blockNs = blockHostNs_.load();
+    if (! playing_.load() || blockNs == 0)
+        return t;
+    const double sinceBlock = (double) (nowNs() - blockNs) / 1.0e9;
+    return t + juce::jlimit (-kMaxAheadSeconds, kMaxAheadSeconds, sinceBlock);
+}
+
+double KaraokeProcessor::getProcessingAheadSeconds() const
+{
+    return aheadSeconds_.load();
+}
+
 KaraokeProcessor::KaraokeProcessor()
     : AudioProcessor (BusesProperties())
 {
@@ -34,7 +61,7 @@ RemoteServer::Response KaraokeProcessor::serveRemote (const std::string& path)
     else if (path == "/state")
     {
         r.contentType = "application/json";
-        r.body = karaoke::makeStateJson (hostTime_.load(), playing_.load(), remoteVersion_.load());
+        r.body = karaoke::makeStateJson (getHostTimeSeconds(), playing_.load(), remoteVersion_.load());
     }
     else if (path == "/lyrics")
     {
@@ -82,6 +109,17 @@ void KaraokeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
                 hostTime_.store ((double) *samples / juce::jmax (1.0, sampleRate_.load()));
 
             playing_.store (pos->getIsPlaying());
+
+            if (const auto ns = pos->getHostTimeNs())
+            {
+                blockHostNs_.store ((std::int64_t) *ns);
+                aheadSeconds_.store ((double) ((std::int64_t) *ns - nowNs()) / 1.0e9);
+            }
+            else
+            {
+                blockHostNs_.store (0);
+                aheadSeconds_.store (0.0);
+            }
         }
     }
 }
@@ -119,7 +157,7 @@ double KaraokeProcessor::hostToLyricTime (double hostSeconds) const
 
 double KaraokeProcessor::lyricTimeNow() const
 {
-    return hostToLyricTime (hostTime_.load());
+    return hostToLyricTime (getHostTimeSeconds());
 }
 
 void KaraokeProcessor::setFontScale (float scale)

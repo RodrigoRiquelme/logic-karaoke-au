@@ -41,7 +41,8 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     // Playhead (written on audio thread, read on message thread)
-    double getHostTimeSeconds() const { return hostTime_.load(); }
+    double getHostTimeSeconds() const;          // position you are HEARING now (compensates Logic's look-ahead)
+    double getProcessingAheadSeconds() const;   // how far ahead Logic processes this track (diagnostics)
     bool isHostPlaying() const { return playing_.load(); }
 
     // Lyrics/state (message thread only). Changes trigger sendChangeMessage().
@@ -72,6 +73,8 @@ private:
     void publishLyricsForRemote();
 
     std::atomic<double> hostTime_ { 0.0 };
+    std::atomic<std::int64_t> blockHostNs_ { 0 };  // system time when the last block will be heard (0 = unknown)
+    std::atomic<double> aheadSeconds_ { 0.0 };
     std::atomic<double> sampleRate_ { 44100.0 };
     std::atomic<bool> playing_ { false };
 
