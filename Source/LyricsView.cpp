@@ -135,6 +135,7 @@ void LyricsView::paintLyrics (juce::Graphics& g)
     }
 
     const bool onHeader = pos_.lineIndex >= 0 && karaoke::isHeaderText (lines[(size_t) pos_.lineIndex].text);
+    titleArea_ = {};
     if (playlist_ && pos_.lineIndex >= 0)
     {
         // Current song name, top-left.
@@ -145,12 +146,16 @@ void LyricsView::paintLyrics (juce::Graphics& g)
                 title = juce::String::fromUTF8 (karaoke::headerTitle (lines[(size_t) i].text).c_str());
                 break;
             }
-        if (title.isNotEmpty())
+        if (title.isEmpty()) title = "Untitled";
         {
+            const auto label = juce::String (juce::CharPointer_UTF8 ("\xe2\x99\xab ")) + title
+                               + juce::String (juce::CharPointer_UTF8 ("  \xe2\x9c\x8e"));  // pencil = editable
+            const auto font = makeFont (13.0f);
+            titleArea_ = getLocalBounds().reduced (12, 6).removeFromTop (18)
+                             .withWidth ((int) textWidth (font, label) + 8);
             g.setColour (kSung.withAlpha (0.7f));
-            g.setFont (makeFont (13.0f));
-            g.drawText (juce::String (juce::CharPointer_UTF8 ("\xe2\x99\xab ")) + title,
-                        getLocalBounds().reduced (12, 6).removeFromTop (18), juce::Justification::centredLeft);
+            g.setFont (font);
+            g.drawText (label, titleArea_, juce::Justification::centredLeft);
         }
     }
 
@@ -161,6 +166,12 @@ void LyricsView::paintLyrics (juce::Graphics& g)
         g.drawText (juce::CharPointer_UTF8 ("\xe2\x99\xaa"), getLocalBounds().withHeight ((int) (centreY - spacing)),
                     juce::Justification::centred);
     }
+}
+
+void LyricsView::mouseUp (const juce::MouseEvent& e)
+{
+    if (playlist_ && titleArea_.contains (e.getPosition()) && onTitleClicked)
+        onTitleClicked();
 }
 
 void LyricsView::paintTapSync (juce::Graphics& g)

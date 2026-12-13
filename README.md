@@ -35,6 +35,7 @@ Tick **Playlist** (top-right) to build one LRC out of several songs:
   If the playhead is inside a song you can *Insert* or *Replace* it. Overlaps offer to push later songs.
 - **Shift** (the offset slider) moves only the song under the playhead and writes it into the LRC.
   **Ripple** moves the following songs too. **Undo** / Cmd+Z reverts edits.
+- **Rename** (or click the song name, top-left) sets the real title shown in the header.
 - **Tap Sync** retimes just the current song. **Save .lrc** exports the whole playlist; loading it again restores the songs.
 
 ## iPad / iPhone view

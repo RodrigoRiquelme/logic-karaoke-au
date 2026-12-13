@@ -224,6 +224,16 @@ static void testPlaylist()
 
     // Round trip through LRC keeps sections
     CHECK (findSections (parseLrc (toLrc (pushed.lyrics))).size() == 3);
+
+    // Rename: existing header, untitled leading section, invalid input
+    auto rn = renameSection (pushed.lyrics, 1, "  Real Name ");
+    CHECK (findSections (rn)[1].title == "Real Name" && rn.lines.size() == pushed.lyrics.lines.size());
+    auto rn0 = renameSection (pushed.lyrics, 0, "Opener");
+    auto r0s = findSections (rn0);
+    CHECK (r0s.size() == 3 && r0s[0].hasHeader && r0s[0].title == "Opener" && near (r0s[0].start, 0.0));
+    CHECK (rn0.lines.size() == pushed.lyrics.lines.size() + 1);
+    CHECK (renameSection (pushed.lyrics, 1, "  ").lines[ps[1].first].text == pushed.lyrics.lines[ps[1].first].text);
+    CHECK (renameSection (pushed.lyrics, 8, "x").lines.size() == pushed.lyrics.lines.size());
 }
 
 int main()

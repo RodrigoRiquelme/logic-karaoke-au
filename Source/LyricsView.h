@@ -14,6 +14,10 @@ public:
     void setFontScale (float s) { fontScale_ = s; }
     void setPlaylist (bool on) { playlist_ = on; repaint(); }
 
+    /** Called when the current song title (top-left, playlist mode) is clicked. */
+    std::function<void()> onTitleClicked;
+    void mouseUp (const juce::MouseEvent&) override;
+
     /** Call at frame rate. Returns true if a repaint was triggered. */
     bool update (double hostSeconds);
 
@@ -32,4 +36,5 @@ private:
     float scroll_ = 0.0f;
     float fontScale_ = 1.0f;
     bool playlist_ = false;
+    juce::Rectangle<int> titleArea_;
 };

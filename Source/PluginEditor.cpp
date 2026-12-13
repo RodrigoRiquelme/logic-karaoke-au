@@ -75,7 +75,8 @@ KaraokeEditor::KaraokeEditor (KaraokeProcessor& p)
     rippleToggle_.setTooltip ("When shifting a song, move all following songs too");
     pasteAtBtn_.setTooltip ("Add the LRC in the clipboard as a new song starting at the playhead");
     plUndoBtn_.setTooltip ("Undo the last playlist edit");
-    for (auto* c : std::initializer_list<juce::Button*> { &playlistToggle_, &rippleToggle_, &pasteAtBtn_, &plUndoBtn_ })
+    renameBtn_.setTooltip ("Rename the song under the playhead (or click its name, top-left)");
+    for (auto* c : std::initializer_list<juce::Button*> { &playlistToggle_, &rippleToggle_, &pasteAtBtn_, &plUndoBtn_, &renameBtn_ })
     {
         c->setWantsKeyboardFocus (false);
         addAndMakeVisible (c);
@@ -86,6 +87,8 @@ KaraokeEditor::KaraokeEditor (KaraokeProcessor& p)
     rippleToggle_.onClick   = [this] { rebaseSection(); };
     pasteAtBtn_.onClick     = [this] { pasteAtPlayhead(); };
     plUndoBtn_.onClick      = [this] { undoPlaylist(); };
+    renameBtn_.onClick      = [this] { renameCurrentSong(); };
+    view_.onTitleClicked    = [this] { renameCurrentSong(); };
     view_.setPlaylist (proc_.isPlaylistMode());
     if (proc_.isPlaylistMode())
         rebaseSection();
@@ -120,12 +123,13 @@ void KaraokeEditor::resized()
 
     const bool playlist = proc_.isPlaylistMode();
     playlistToggle_.setBounds (top.removeFromRight (80));
-    for (auto* c : std::initializer_list<juce::Component*> { &rippleToggle_, &pasteAtBtn_, &plUndoBtn_ })
+    for (auto* c : std::initializer_list<juce::Component*> { &rippleToggle_, &pasteAtBtn_, &plUndoBtn_, &renameBtn_ })
         c->setVisible (playlist);
     if (playlist)
     {
         rippleToggle_.setBounds (top.removeFromRight (72));
         plUndoBtn_.setBounds (top.removeFromRight (56).reduced (2, 0));
+        renameBtn_.setBounds (top.removeFromRight (68).reduced (2, 0));
         pasteAtBtn_.setBounds (top.removeFromRight (150).reduced (2, 0));
     }
     auto bar = r.removeFromBottom (40).reduced (6);
@@ -250,6 +254,36 @@ void KaraokeEditor::applySectionOffset()
     }
     const auto base = karaoke::parseLrc (sectionBase_.toStdString());
     setLyricsFrom (karaoke::shiftSection (base, sectionIdx_, -offsetSlider_.getValue(), rippleToggle_.getToggleState()));
+}
+
+void KaraokeEditor::renameCurrentSong()
+{
+    const auto& lyr = proc_.model().lyrics();
+    const auto secs = karaoke::findSections (lyr);
+    const int idx = currentSectionIndex();
+    if (idx < 0) return;
+
+    renameWindow_ = std::make_unique<juce::AlertWindow> ("Rename song", "Song name shown in the title card:",
+                                                         juce::MessageBoxIconType::NoIcon);
+    renameWindow_->addTextEditor ("title", juce::String::fromUTF8 (secs[(size_t) idx].title.c_str()));
+    renameWindow_->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    renameWindow_->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    if (auto* ed = renameWindow_->getTextEditor ("title"))
+        ed->selectAll();
+
+    renameWindow_->enterModalState (true, juce::ModalCallbackFunction::create (
+        [safe = juce::Component::SafePointer<KaraokeEditor> (this), idx] (int result)
+        {
+            if (safe == nullptr || safe->renameWindow_ == nullptr) return;
+            const auto title = safe->renameWindow_->getTextEditorContents ("title").trim();
+            safe->renameWindow_.reset();
+            if (result != 1 || title.isEmpty()) return;
+
+            safe->pushUndo (safe->proc_.getLrcText());
+            safe->setLyricsFrom (karaoke::renameSection (safe->proc_.model().lyrics(), idx, title.toStdString()));
+            safe->rebaseSection();
+            safe->refreshButtons();
+        }), false);
 }
 
 void KaraokeEditor::setPlaylistMode (bool on)

@@ -45,7 +45,9 @@ private:
 
     // Playlist mode
     juce::ToggleButton playlistToggle_ { "Playlist" }, rippleToggle_ { "Ripple" };
-    juce::TextButton pasteAtBtn_ { "Paste at playhead" }, plUndoBtn_ { "Undo" };
+    juce::TextButton pasteAtBtn_ { "Paste at playhead" }, plUndoBtn_ { "Undo" }, renameBtn_ { "Rename" };
+    std::unique_ptr<juce::AlertWindow> renameWindow_;
+    void renameCurrentSong();
     std::vector<juce::String> undoStack_;
     juce::String sectionBase_;   // LRC text before the current section-offset edit
     int sectionIdx_ = -1;

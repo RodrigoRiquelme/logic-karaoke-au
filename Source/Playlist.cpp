@@ -193,4 +193,24 @@ Lyrics replaceSectionLines (const Lyrics& lyrics, int sectionIndex, const std::v
     return out;
 }
 
+Lyrics renameSection (const Lyrics& lyrics, int sectionIndex, const std::string& title)
+{
+    const auto secs = findSections (lyrics);
+    const auto t = trim (title);
+    if (t.empty() || sectionIndex < 0 || sectionIndex >= (int) secs.size())
+        return lyrics;
+
+    Lyrics out = lyrics;
+    const auto& s = secs[(size_t) sectionIndex];
+    if (s.hasHeader)
+    {
+        out.lines[(size_t) s.first].text = makeHeaderText (t);
+    }
+    else
+    {
+        out.lines.insert (out.lines.begin() + s.first, LyricLine { s.start, makeHeaderText (t), {} });
+    }
+    return out;
+}
+
 } // namespace karaoke

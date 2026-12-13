@@ -54,4 +54,7 @@ InsertResult insertSong (const Lyrics& base, const Lyrics& song, double at, cons
 /** Replaces a section's lyric lines (keeps its header) with the given absolute-time lines. */
 Lyrics replaceSectionLines (const Lyrics& lyrics, int sectionIndex, const std::vector<LyricLine>& lines);
 
+/** Sets a section's title (adds a header at its start if it had none). Empty title is ignored. */
+Lyrics renameSection (const Lyrics& lyrics, int sectionIndex, const std::string& title);
+
 } // namespace karaoke
