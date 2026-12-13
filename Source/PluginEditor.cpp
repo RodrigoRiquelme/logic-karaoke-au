@@ -20,6 +20,15 @@ KaraokeEditor::KaraokeEditor (KaraokeProcessor& p)
     pasteBtn_.onClick   = [this] { pasteLyrics(); };
     tapSyncBtn_.onClick = [this] { toggleTapSync(); };
     tapFromBtn_.onClick = [this] { tapFromHere(); };
+    earlierBtn_.onClick = [this] { restartTapFrom (tapFirstTarget_ - 1); };
+    laterBtn_.onClick   = [this] { restartTapFrom (tapFirstTarget_ + 1); };
+    earlierBtn_.setTooltip ("Start retiming one line earlier (Up arrow)");
+    laterBtn_.setTooltip ("Start retiming one line later (Down arrow)");
+    for (auto* b : { &earlierBtn_, &laterBtn_ })
+    {
+        addAndMakeVisible (b);
+        b->setWantsKeyboardFocus (false);
+    }
     tapFromBtn_.setTooltip ("Retime from the line at the playhead onwards; earlier lines stay as they are");
     tapBtn_.onClick     = [this] { doTap(); };
     undoBtn_.onClick    = [this] { recorder_.undo(); refreshButtons(); };
@@ -152,6 +161,15 @@ void KaraokeEditor::resized()
         tapBtn_.setBounds (bar.removeFromLeft (120).reduced (2, 0));
         undoBtn_.setBounds (bar.removeFromLeft (70).reduced (2, 0));
     }
+    const bool picking = tapping && tapFromMode_ && recorder_.nextIndex() == 0;
+    view_.setTapPickHint (picking);
+    earlierBtn_.setVisible (picking);
+    laterBtn_.setVisible (picking);
+    if (picking)
+    {
+        earlierBtn_.setBounds (bar.removeFromLeft (40).reduced (2, 0));
+        laterBtn_.setBounds (bar.removeFromLeft (40).reduced (2, 0));
+    }
 
     status_.setBounds (bar.removeFromRight (130));
     fontSlider_.setBounds (bar.removeFromRight (80));
@@ -169,6 +187,11 @@ bool KaraokeEditor::keyPressed (const juce::KeyPress& key)
         if (key == juce::KeyPress::spaceKey || key == juce::KeyPress::returnKey) { doTap(); return true; }
         if (key == juce::KeyPress::backspaceKey) { recorder_.undo(); refreshButtons(); return true; }
         if (key == juce::KeyPress::escapeKey) { recorder_.cancel(); tapSectionIdx_ = -1; tapNewSongAt_ = -1.0; refreshButtons(); return true; }
+        if (tapFromMode_ && recorder_.nextIndex() == 0)
+        {
+            if (key == juce::KeyPress::upKey)   { restartTapFrom (tapFirstTarget_ - 1); return true; }
+            if (key == juce::KeyPress::downKey) { restartTapFrom (tapFirstTarget_ + 1); return true; }
+        }
     }
     if (! undoStack_.empty() && key == juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0))
     {
@@ -556,6 +579,7 @@ void KaraokeEditor::toggleTapSync()
         tapSectionIdx_ = -1;
         tapNewSongAt_ = -1.0;
         tapFirstTarget_ = 0;
+        tapFromMode_ = false;
         if (proc_.isPlaylistMode() && source.isNotEmpty())
         {
             tapNewSongAt_ = proc_.lyricTimeNow();  // plain text in a playlist = new song here
@@ -592,22 +616,31 @@ void KaraokeEditor::tapFromHere()
 
     const auto& lyr = proc_.model().lyrics();
     const int idx = currentSectionIndex();
-    if (idx < 0) return;
+    if (idx < 0 || karaoke::sectionTapTargets (lyr, idx).empty()) return;
 
-    const auto targets = karaoke::sectionTapTargets (lyr, idx);
-    const int first = karaoke::tapTargetAt (lyr, idx, proc_.lyricTimeNow());
+    // Start at the line whose start is closest to the playhead, so parking just before a
+    // phrase picks that phrase (not the one still showing). Adjustable before the first tap.
+    tapSectionIdx_ = idx;
+    tapNewSongAt_ = -1.0;
+    tapBaseText_ = proc_.getLrcText();
+    restartTapFrom (karaoke::nearestTapTarget (lyr, idx, proc_.lyricTimeNow()));
+    grabKeyboardFocus();
+}
+
+void KaraokeEditor::restartTapFrom (int first)
+{
+    const auto base = karaoke::parseLrc (tapBaseText_.toStdString());
+    const auto targets = karaoke::sectionTapTargets (base, tapSectionIdx_);
     if (targets.empty()) return;
+    first = juce::jlimit (0, (int) targets.size() - 1, first);
 
     juce::String source;
     for (size_t k = (size_t) first; k < targets.size(); ++k)
-        source << juce::String::fromUTF8 (lyr.lines[(size_t) targets[k]].text.c_str()) << "\n";
+        source << juce::String::fromUTF8 (base.lines[(size_t) targets[k]].text.c_str()) << "\n";
 
-    tapSectionIdx_ = idx;
     tapFirstTarget_ = first;
-    tapNewSongAt_ = -1.0;
-    tapBaseText_ = proc_.getLrcText();
+    tapFromMode_ = true;
     recorder_.start (source.toStdString());
-    grabKeyboardFocus();
     refreshButtons();
 }
 

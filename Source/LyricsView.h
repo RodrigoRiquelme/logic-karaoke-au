@@ -13,6 +13,8 @@ public:
     void setRecorder (const karaoke::TapSyncRecorder* r) { recorder_ = r; }
     void setFontScale (float s) { fontScale_ = s; }
     void setPlaylist (bool on) { playlist_ = on; repaint(); }
+    /** Tap from here, before the first tap: show the "choose start line" hint. */
+    void setTapPickHint (bool on) { tapPickHint_ = on; }
 
     /** Called when the current song title (top-left, playlist mode) is clicked. */
     std::function<void()> onTitleClicked;
@@ -41,6 +43,7 @@ private:
     float scroll_ = 0.0f;
     float fontScale_ = 1.0f;
     bool playlist_ = false;
+    bool tapPickHint_ = false;
     juce::Rectangle<int> titleArea_;
     bool browsing_ = false;
     float browseTarget_ = 0.0f;

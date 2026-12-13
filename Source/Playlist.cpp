@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <limits>
 
 namespace karaoke
@@ -294,6 +295,19 @@ int tapTargetAt (const Lyrics& lyrics, int sectionIndex, double t)
     for (int k = 0; k < (int) targets.size(); ++k)
         if (lyrics.lines[(size_t) targets[(size_t) k]].time <= t) idx = k;
     return idx;
+}
+
+int nearestTapTarget (const Lyrics& lyrics, int sectionIndex, double t)
+{
+    const auto targets = sectionTapTargets (lyrics, sectionIndex);
+    int best = 0;
+    double bestDist = std::numeric_limits<double>::max();
+    for (int k = 0; k < (int) targets.size(); ++k)
+    {
+        const double d = std::abs (lyrics.lines[(size_t) targets[(size_t) k]].time - t);
+        if (d <= bestDist) { bestDist = d; best = k; }
+    }
+    return best;
 }
 
 double sectionOverlap (const Lyrics& lyrics, int sectionIndex)

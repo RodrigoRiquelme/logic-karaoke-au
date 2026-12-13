@@ -231,8 +231,10 @@ void LyricsView::paintTapSync (juce::Graphics& g)
 
     g.setColour (kTapNext);
     g.setFont (makeFont (14.0f));
-    g.drawText ("TAP SYNC - press TAP (or space) when each highlighted line starts. "
-                    + juce::String (next) + "/" + juce::String ((int) lines.size()),
+    g.drawText (tapPickHint_
+                    ? juce::String (juce::CharPointer_UTF8 ("TAP FROM HERE - is the highlighted line the first one that is off? Adjust with \xe2\x96\xb2 \xe2\x96\xbc, then play and tap"))
+                    : "TAP SYNC - press TAP (or space) when each highlighted line starts. "
+                        + juce::String (next) + "/" + juce::String ((int) lines.size()),
                 getLocalBounds().removeFromTop (28), juce::Justification::centred);
 
     for (int i = juce::jmax (0, next - 2); i <= juce::jmin ((int) lines.size() - 1, next + 3); ++i)

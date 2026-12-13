@@ -273,6 +273,12 @@ static void testPlaylist()
     CHECK (tapTargetAt (pl, 0, 0.5) == 0);
     CHECK (tapTargetAt (pl, 0, 3.2) == 1);
     CHECK (tapTargetAt (pl, 0, 99.0) == 2);
+    // Nearest line start: parking just before a line picks that line, not the previous one
+    CHECK (nearestTapTarget (pl, 0, 2.8) == 1);  // a2 starts at 3.0, a1 at 1.0
+    CHECK (nearestTapTarget (pl, 0, 1.4) == 0);
+    CHECK (nearestTapTarget (pl, 0, 4.0) == 1 + 1);  // tie 3.0 / 5.0 -> later line
+    CHECK (nearestTapTarget (pl, 0, -5.0) == 0);
+    CHECK (nearestTapTarget (pl, 0, 99.0) == 2);
     auto from = applySectionTapsFrom (pl, 0, 1, { 3.4, 5.6 });
     CHECK (near (from.lines[1].time, 1.0) && near (from.lines[2].time, 2.0));  // a1 + blank kept
     CHECK (near (from.lines[3].time, 3.4) && near (from.lines[3].words[1].time, 3.9));

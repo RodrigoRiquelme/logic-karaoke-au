@@ -30,7 +30,7 @@ auval -v aumi Krok Rodr
 5. No timestamps? Press **Tap Sync**, play the song, and press **TAP** / space at the start of each line
    (Backspace = undo, Esc = cancel). Press **Finish**, then **Save .lrc** to export.
 6. Lyrics drift later in the song? Park the playhead on the first line that is off and press **Tap from here**:
-   only that line and the following ones are retimed. Stop any time; Cmd+Z undoes it.
+   only that line and the following ones are retimed (check the highlighted first line, adjust with ▲ ▼ or the arrow keys). Stop any time; Cmd+Z undoes it.
 
 ## Playlist mode (optional)
 Tick **Playlist** (top-right) to build one LRC out of several songs:
