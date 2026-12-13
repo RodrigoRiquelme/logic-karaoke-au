@@ -17,9 +17,14 @@ public:
     /** Called when the current song title (top-left, playlist mode) is clicked. */
     std::function<void()> onTitleClicked;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+    /** Browse mode: the view was scrolled away from the playhead (Logic is never moved). */
+    bool isBrowsing() const { return browsing_; }
+    void followPlayhead() { browsing_ = false; repaint(); }
 
     /** Call at frame rate. Returns true if a repaint was triggered. */
-    bool update (double hostSeconds);
+    bool update (double hostSeconds, bool playing = false);
 
     void paint (juce::Graphics&) override;
 
@@ -37,4 +42,8 @@ private:
     float fontScale_ = 1.0f;
     bool playlist_ = false;
     juce::Rectangle<int> titleArea_;
+    bool browsing_ = false;
+    float browseTarget_ = 0.0f;
+    bool wasPlaying_ = false;
+    juce::Rectangle<int> followArea_;
 };

@@ -19,13 +19,18 @@ float textWidth (const juce::Font& f, const juce::String& s)
 }
 } // namespace
 
-bool LyricsView::update (double hostSeconds)
+bool LyricsView::update (double hostSeconds, bool playing)
 {
     karaoke::Position p;
     if (model_ != nullptr)
         p = model_->positionAt (hostSeconds);
 
-    const float target = (float) juce::jmax (0, p.lineIndex);
+    // Pressing play in Logic returns to following the playhead.
+    if (playing && ! wasPlaying_)
+        browsing_ = false;
+    wasPlaying_ = playing;
+
+    const float target = browsing_ ? browseTarget_ : (float) juce::jmax (0, p.lineIndex);
     const float newScroll = std::abs (target - scroll_) < 0.002f ? target : scroll_ + (target - scroll_) * 0.22f;
 
     const bool changed = p.lineIndex != pos_.lineIndex || p.wordIndex != pos_.wordIndex
@@ -159,19 +164,60 @@ void LyricsView::paintLyrics (juce::Graphics& g)
         }
     }
 
-    if (pos_.lineIndex < 0 || onHeader)
+    if (! browsing_ && (pos_.lineIndex < 0 || onHeader))
     {
         g.setColour (kSung.withAlpha (0.8f));
         g.setFont (makeFont (base * 0.5f));
         g.drawText (juce::CharPointer_UTF8 ("\xe2\x99\xaa"), getLocalBounds().withHeight ((int) (centreY - spacing)),
                     juce::Justification::centred);
     }
+
+    followArea_ = {};
+    if (browsing_)
+    {
+        // Browse mode pill: Logic's playhead is untouched; click (or press play) to follow again.
+        const auto font = makeFont (14.0f);
+        const auto label = juce::String (juce::CharPointer_UTF8 ("\xe2\x86\xa9  Follow playhead"));
+        const int w = (int) textWidth (font, label) + 28;
+        followArea_ = juce::Rectangle<int> (w, 30).withCentre ({ getWidth() / 2, getHeight() - 26 });
+        g.setColour (juce::Colour (0xff4fd1c5).withAlpha (0.9f));
+        g.fillRoundedRectangle (followArea_.toFloat(), 15.0f);
+        g.setColour (juce::Colour (0xff05040c));
+        g.setFont (font);
+        g.drawText (label, followArea_, juce::Justification::centred);
+
+        g.setColour (kIdle.withAlpha (0.45f));
+        g.setFont (makeFont (12.0f));
+        g.drawText ("Browsing - Logic is not moved", getLocalBounds().reduced (12, 6).removeFromTop (18),
+                    juce::Justification::centredRight);
+    }
 }
 
 void LyricsView::mouseUp (const juce::MouseEvent& e)
 {
+    if (browsing_ && followArea_.contains (e.getPosition()))
+    {
+        followPlayhead();
+        return;
+    }
     if (playlist_ && titleArea_.contains (e.getPosition()) && onTitleClicked)
         onTitleClicked();
+}
+
+void LyricsView::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
+{
+    if (model_ == nullptr || model_->lyrics().empty() || (recorder_ != nullptr && recorder_->isActive()))
+        return;
+
+    if (! browsing_)
+    {
+        browsing_ = true;
+        browseTarget_ = scroll_;
+    }
+    const float lines = (float) model_->lyrics().lines.size();
+    const float step = w.isSmooth ? 6.0f : 10.0f;  // trackpad vs. wheel notches
+    browseTarget_ = juce::jlimit (0.0f, juce::jmax (0.0f, lines - 1.0f), browseTarget_ - w.deltaY * step);
+    repaint();
 }
 
 void LyricsView::paintTapSync (juce::Graphics& g)

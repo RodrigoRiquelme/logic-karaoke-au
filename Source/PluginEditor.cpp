@@ -176,7 +176,7 @@ bool KaraokeEditor::keyPressed (const juce::KeyPress& key)
 
 void KaraokeEditor::timerCallback()
 {
-    view_.update (proc_.getHostTimeSeconds());
+    view_.update (proc_.getHostTimeSeconds(), proc_.isHostPlaying());
 
     const auto t = juce::String (karaoke::formatTimestamp (proc_.getHostTimeSeconds()));
     const auto s = juce::String (proc_.isHostPlaying() ? juce::CharPointer_UTF8 ("\xe2\x96\xb6 ")
