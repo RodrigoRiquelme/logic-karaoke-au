@@ -1,0 +1,39 @@
+# Karaoke Lyrics — Audio Unit for Logic Pro
+
+MIDI FX plugin that shows `.lrc` lyrics karaoke-style, synced to Logic's playhead.
+
+## Install (pre-built)
+1. Download `KaraokeLyrics-AU-macOS-<version>.zip` from the GitHub **Releases** page and unzip it.
+2. Double-click **Install.command** (first time: right-click → Open, since it isn't notarized).
+3. Restart Logic Pro. The plugin is a universal binary (Apple Silicon + Intel), macOS 11+.
+
+## Release a new version
+```bash
+scripts/package.sh v0.2.0        # local: universal build + tests + dist/*.zip
+git tag v0.2.0 && git push --tags  # CI builds and attaches the zip to a GitHub Release
+```
+
+## Build
+```bash
+brew install cmake
+cmake -B build -G Xcode
+cmake --build build --config Release --target KaraokeLyrics_AU   # auto-copies to ~/Library/Audio/Plug-Ins/Components
+./build/Release/karaoke_tests 2>/dev/null || cmake --build build --config Release --target karaoke_tests
+auval -v aumi Krok Rodr
+```
+
+## Use in Logic
+1. Any software-instrument track → **MIDI FX** slot → *Rodrigo → Karaoke Lyrics*.
+2. **Load .lrc** or **Paste** lyrics. Lyrics are saved inside the Logic project.
+3. **Offset** shifts lyrics (positive = earlier). **Size** scales the text. The window is resizable.
+4. No timestamps? Press **Tap Sync**, play the song, and press **TAP** / space at the start of each line
+   (Backspace = undo, Esc = cancel). Press **Finish**, then **Save .lrc** to export.
+
+## iPad / iPhone view
+With **Remote** ticked (top-left of the plugin), open the address shown (e.g. `http://192.168.1.20:8765`)
+in Safari on a device on the same Wi-Fi. Click the address in the plugin to copy it. Each plugin instance uses the next free
+port (8765–8774). Tip: Share → *Add to Home Screen* gives a full-screen view. The first time, macOS may ask
+whether Logic can accept incoming network connections — allow it.
+
+Supports standard LRC, multiple timestamps per line, `[offset:]`, `[ti:]`, `[ar:]`, and enhanced word tags
+(`<mm:ss.xx>word`) for word-by-word highlighting.

@@ -1,0 +1,37 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache JUCE download
+        uses: actions/cache@v4
+        with:
+          path: build-release/_deps/juce-src
+          key: juce-8.0.4
+
+      - name: Build, test and package
+        run: |
+          chmod +x scripts/package.sh scripts/install.command
+          scripts/package.sh "${GITHUB_REF_NAME//\//-}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KaraokeLyrics-AU-macOS
+          path: dist/*.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip

@@ -1,0 +1,176 @@
+#include "LyricsView.h"
+
+#include <cmath>
+
+namespace
+{
+const juce::Colour kBgTop   { 0xff15122a };
+const juce::Colour kBgBot   { 0xff05040c };
+const juce::Colour kIdle    { 0xffe8e6f0 };
+const juce::Colour kSung    { 0xffffc93c };
+const juce::Colour kTapNext { 0xff4fd1c5 };
+
+juce::Font makeFont (float h) { return juce::Font (juce::FontOptions (h, juce::Font::bold)); }
+
+float textWidth (const juce::Font& f, const juce::String& s)
+{
+    return juce::GlyphArrangement::getStringWidth (f, s);
+}
+} // namespace
+
+bool LyricsView::update (double hostSeconds)
+{
+    karaoke::Position p;
+    if (model_ != nullptr)
+        p = model_->positionAt (hostSeconds);
+
+    const float target = (float) juce::jmax (0, p.lineIndex);
+    const float newScroll = std::abs (target - scroll_) < 0.002f ? target : scroll_ + (target - scroll_) * 0.22f;
+
+    const bool changed = p.lineIndex != pos_.lineIndex || p.wordIndex != pos_.wordIndex
+                         || std::abs (p.lineProgress - pos_.lineProgress) > 1e-4
+                         || std::abs (p.wordProgress - pos_.wordProgress) > 1e-4
+                         || std::abs (newScroll - scroll_) > 1e-6f || (recorder_ != nullptr && recorder_->isActive());
+    pos_ = p;
+    scroll_ = newScroll;
+    if (changed) repaint();
+    return changed;
+}
+
+void LyricsView::paint (juce::Graphics& g)
+{
+    g.setGradientFill (juce::ColourGradient (kBgTop, 0, 0, kBgBot, 0, (float) getHeight(), false));
+    g.fillAll();
+
+    if (recorder_ != nullptr && recorder_->isActive())
+        paintTapSync (g);
+    else
+        paintLyrics (g);
+}
+
+float LyricsView::fillFraction (const karaoke::LyricLine& line, const juce::Font& font) const
+{
+    if (line.words.empty() || pos_.wordIndex < 0)
+        return line.words.empty() ? (float) pos_.lineProgress : 0.0f;
+
+    float total = 0.0f, done = 0.0f;
+    for (int i = 0; i < (int) line.words.size(); ++i)
+    {
+        const float w = textWidth (font, juce::String::fromUTF8 (line.words[(size_t) i].text.c_str()));
+        if (i < pos_.wordIndex) done += w;
+        else if (i == pos_.wordIndex) done += w * (float) pos_.wordProgress;
+        total += w;
+    }
+    return total > 0.0f ? done / total : 0.0f;
+}
+
+void LyricsView::drawLine (juce::Graphics& g, const juce::String& text, float y, float baseHeight,
+                           float alpha, bool current, float fill)
+{
+    if (alpha <= 0.01f || text.isEmpty()) return;
+
+    const float margin = 24.0f;
+    const float avail = (float) getWidth() - 2.0f * margin;
+    auto font = makeFont (baseHeight);
+    const float w = textWidth (font, text);
+    if (w > avail && w > 0.0f)
+    {
+        font = makeFont (baseHeight * avail / w);
+    }
+    const float tw = juce::jmin (w, avail);
+    const float x = ((float) getWidth() - tw) * 0.5f;
+    const auto area = juce::Rectangle<float> (x, y - font.getHeight() * 0.5f, tw + 2.0f, font.getHeight());
+
+    g.setFont (font);
+    g.setColour (kIdle.withAlpha (alpha));
+    g.drawText (text, area, juce::Justification::centredLeft, false);
+
+    if (current && fill > 0.0f)
+    {
+        juce::Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (area.withWidth (area.getWidth() * fill).toNearestInt());
+        g.setColour (kSung);
+        g.drawText (text, area, juce::Justification::centredLeft, false);
+    }
+}
+
+void LyricsView::paintLyrics (juce::Graphics& g)
+{
+    const float h = (float) getHeight();
+    const float base = juce::jlimit (16.0f, 120.0f, h * 0.11f) * fontScale_;
+
+    if (model_ == nullptr || model_->lyrics().empty())
+    {
+        g.setColour (kIdle.withAlpha (0.6f));
+        g.setFont (makeFont (18.0f));
+        g.drawText ("Load an .lrc file or paste lyrics to begin", getLocalBounds(), juce::Justification::centred);
+        return;
+    }
+
+    const auto& lines = model_->lyrics().lines;
+    const float centreY = h * 0.45f;
+    const float spacing = base * 1.6f;
+
+    const int first = juce::jmax (0, (int) std::floor (scroll_) - 3);
+    const int last  = juce::jmin ((int) lines.size() - 1, (int) std::ceil (scroll_) + 4);
+
+    for (int i = first; i <= last; ++i)
+    {
+        const float rel = (float) i - scroll_;
+        const float y = centreY + rel * spacing;
+        const bool current = i == pos_.lineIndex;
+        const float dist = std::abs (rel);
+        const float alpha = current ? 1.0f : juce::jlimit (0.0f, 0.55f, 0.55f - (dist - 1.0f) * 0.2f);
+        const float size = current ? base : base * 0.72f;
+        const auto& line = lines[(size_t) i];
+        const auto text = juce::String::fromUTF8 (line.text.c_str());
+        drawLine (g, text, y, size, alpha, current, current ? fillFraction (line, makeFont (size)) : 0.0f);
+    }
+
+    if (pos_.lineIndex < 0)
+    {
+        const double wait = lines.front().time;
+        juce::ignoreUnused (wait);
+        g.setColour (kSung.withAlpha (0.8f));
+        g.setFont (makeFont (base * 0.5f));
+        g.drawText (juce::CharPointer_UTF8 ("\xe2\x99\xaa"), getLocalBounds().withHeight ((int) (centreY - spacing)),
+                    juce::Justification::centred);
+    }
+}
+
+void LyricsView::paintTapSync (juce::Graphics& g)
+{
+    const float h = (float) getHeight();
+    const float base = juce::jlimit (16.0f, 90.0f, h * 0.09f) * fontScale_;
+    const auto& lines = recorder_->lines();
+    const int next = recorder_->nextIndex();
+    const float centreY = h * 0.5f;
+    const float spacing = base * 1.5f;
+
+    g.setColour (kTapNext);
+    g.setFont (makeFont (14.0f));
+    g.drawText ("TAP SYNC - press TAP (or space) when each highlighted line starts. "
+                    + juce::String (next) + "/" + juce::String ((int) lines.size()),
+                getLocalBounds().removeFromTop (28), juce::Justification::centred);
+
+    for (int i = juce::jmax (0, next - 2); i <= juce::jmin ((int) lines.size() - 1, next + 3); ++i)
+    {
+        const float rel = (float) (i - next);
+        const bool isNext = i == next;
+        const auto text = juce::String::fromUTF8 (lines[(size_t) i].c_str());
+        const float alpha = isNext ? 1.0f : (i < next ? 0.3f : 0.55f);
+        if (isNext)
+        {
+            g.setColour (kTapNext.withAlpha (0.15f));
+            g.fillRoundedRectangle (12.0f, centreY - base * 0.75f, (float) getWidth() - 24.0f, base * 1.5f, 8.0f);
+        }
+        drawLine (g, text, centreY + rel * spacing, isNext ? base : base * 0.72f, alpha, false, 0.0f);
+    }
+
+    if (recorder_->isComplete())
+    {
+        g.setColour (kSung);
+        g.setFont (makeFont (base * 0.7f));
+        g.drawText ("Done! Press Finish to apply.", getLocalBounds(), juce::Justification::centred);
+    }
+}

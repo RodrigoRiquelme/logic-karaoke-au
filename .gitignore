@@ -1,0 +1,25 @@
+# Build output (contains machine-specific absolute paths and binaries)
+build/
+build-*/
+dist/
+cmake-build-*/
+out/
+
+# Xcode / IDE
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+.vscode/
+.idea/
+
+# Compiled artefacts
+*.o
+*.a
+*.dylib
+*.component/
+*.vst3/
+*.zip
+
+# macOS
+.DS_Store
