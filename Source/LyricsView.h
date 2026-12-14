@@ -17,6 +17,7 @@ public:
     void setTapPickHint (bool on) { tapPickHint_ = on; }
     /** Tap from here: the kept line shown in the centre before the first tap (empty = none). */
     void setTapAnchor (const juce::String& text) { tapAnchor_ = text; }
+    void setHasDraft (bool on) { hasDraft_ = on; repaint(); }
 
     /** Called when the current song title (top-left, playlist mode) is clicked. */
     std::function<void()> onTitleClicked;
@@ -47,6 +48,7 @@ private:
     bool playlist_ = false;
     bool tapPickHint_ = false;
     juce::String tapAnchor_;
+    bool hasDraft_ = false;
     juce::Rectangle<int> titleArea_;
     bool browsing_ = false;
     float browseTarget_ = 0.0f;

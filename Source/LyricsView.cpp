@@ -109,7 +109,9 @@ void LyricsView::paintLyrics (juce::Graphics& g)
     {
         g.setColour (kIdle.withAlpha (0.6f));
         g.setFont (makeFont (18.0f));
-        g.drawText ("Load an .lrc file or paste lyrics to begin", getLocalBounds(), juce::Justification::centred);
+        g.drawText (hasDraft_ ? "Draft lyrics ready - press Tap Sync to time them, or Edit to keep writing"
+                              : "Load an .lrc file, paste lyrics, or click Edit to write",
+                    getLocalBounds(), juce::Justification::centred);
         return;
     }
 

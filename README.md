@@ -24,7 +24,8 @@ auval -v aumi Krok Rodr
 
 ## Use in Logic
 1. Any software-instrument track → **MIDI FX** slot → *Rodrigo → Karaoke Lyrics*.
-2. **Load .lrc** or **Paste** lyrics. Lyrics are saved inside the Logic project.
+2. **Load .lrc**, **Paste**, or click **Edit** to write lyrics from scratch. Lyrics are saved inside the Logic project.
+   In **Edit** mode: use **+ Line ▶** (`Cmd+Return`) to add a new timestamped line at Logic's playhead, **Stamp ▶** (`Cmd+T`) to time the current line, or type plain lyrics and click **Tap Sync** right away. **Done** (`Cmd+S`) applies changes (undoable with `Cmd+Z`).
 3. Scroll (wheel/trackpad) over the lyrics to browse; Logic is not moved. Click **Follow playhead** or press play to return.
 4. **Offset** shifts lyrics (positive = earlier). **Size** scales the text. The window is resizable.
 5. No timestamps? Press **Tap Sync**, play the song, and press **TAP** / space at the start of each line

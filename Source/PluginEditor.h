@@ -8,7 +8,8 @@
 
 class KaraokeEditor : public juce::AudioProcessorEditor,
                       private juce::Timer,
-                      private juce::ChangeListener
+                      private juce::ChangeListener,
+                      private juce::KeyListener
 {
 public:
     explicit KaraokeEditor (KaraokeProcessor&);
@@ -21,6 +22,7 @@ public:
 private:
     void timerCallback() override;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    bool keyPressed (const juce::KeyPress&, juce::Component*) override;
 
     void loadFile();
     void saveFile();
@@ -37,8 +39,19 @@ private:
     juce::String plainText_;  // lyrics without timestamps, waiting for tap sync
 
     juce::TextButton loadBtn_ { "Load .lrc" }, pasteBtn_ { "Paste" }, saveBtn_ { "Save .lrc" },
-                     tapSyncBtn_ { "Tap Sync" }, tapFromBtn_ { "Tap from here" },
+                     editBtn_ { "Edit" }, tapSyncBtn_ { "Tap Sync" }, tapFromBtn_ { "Tap from here" },
                      earlierBtn_ { juce::CharPointer_UTF8 ("\xe2\x96\xb2") }, laterBtn_ { juce::CharPointer_UTF8 ("\xe2\x96\xbc") }, tapBtn_ { "TAP" }, undoBtn_ { "Undo" };
+
+    // Built-in lyric editor (Edit mode)
+    bool editing_ = false;
+    juce::TextEditor lyricEditor_;
+    juce::TextButton editDoneBtn_ { "Done" }, editCancelBtn_ { "Cancel" },
+                     insertLineBtn_ { "+ Line" }, stampLineBtn_ { "Stamp" }, editTapBtn_ { "Tap Sync" };
+    void enterEditMode();
+    void finishEditMode (bool startTapSync);
+    void cancelEditMode();
+    void editorInsertTimedLine();
+    void editorStampLine();
     juce::Slider offsetSlider_, fontSlider_;
     juce::Label offsetLabel_ { {}, "Offset" }, fontLabel_ { {}, "Size" }, status_;
     juce::ToggleButton remoteToggle_ { "Remote" };

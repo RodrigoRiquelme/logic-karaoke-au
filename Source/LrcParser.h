@@ -45,4 +45,19 @@ std::string toLrc (const Lyrics& lyrics);
 /** Returns true if the text contains at least one timestamped line. */
 bool looksLikeLrc (const std::string& text);
 
+/**
+ * Stamps the line containing `bytePos` with `[mm:ss.xx]`, replacing its leading timestamp if it already has one.
+ * Sets `outBytePos` to the updated byte offset of the caret.
+ */
+std::string stampLineAt (const std::string& text, size_t bytePos, double seconds, size_t& outBytePos);
+
+/**
+ * Inserts a new `[mm:ss.xx]` line ready for typing (uses the current line if it is blank, otherwise inserts
+ * after the current line). Sets `outBytePos` right after the inserted `]`.
+ */
+std::string insertTimedLineAt (const std::string& text, size_t bytePos, double seconds, size_t& outBytePos);
+
+/** Returns the byte offset in `text` of the timestamped line active at `lyricSeconds`, or 0 if none. */
+size_t findLineOffsetAtTime (const std::string& text, double lyricSeconds);
+
 } // namespace karaoke

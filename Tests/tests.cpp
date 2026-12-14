@@ -309,8 +309,44 @@ static void testPlaylist()
     CHECK (sectionOverlap (pl, -1) == 0.0);
 }
 
+static void testEditorOps()
+{
+    size_t caret = 0;
+    // Stamp a plain line
+    auto s = stampLineAt ("Hello world\nSecond", 5, 12.5, caret);
+    CHECK (s == "[00:12.50]Hello world\nSecond" && caret == 15);
+
+    // Stamp replaces existing timestamp and keeps caret on text
+    s = stampLineAt ("[00:01.00]Hello\n[00:05.00]Two", 28, 8.25, caret);
+    CHECK (s == "[00:01.00]Hello\n[00:08.25]Two" && caret == 28);
+
+    // Stamp when caret is inside the old timestamp places caret right after ']'
+    s = stampLineAt ("[00:01.00]Hello", 3, 2.0, caret);
+    CHECK (s == "[00:02.00]Hello" && caret == 10);
+
+    // Insert into empty text
+    s = insertTimedLineAt ("", 0, 3.5, caret);
+    CHECK (s == "[00:03.50]" && caret == 10);
+
+    // Insert on a non-empty line appends after that line (does not split mid-word)
+    s = insertTimedLineAt ("[00:01.00]First\n[00:05.00]Third", 12, 3.0, caret);
+    CHECK (s == "[00:01.00]First\n[00:03.00]\n[00:05.00]Third" && caret == 26);
+
+    // Insert on a blank line reuses that blank line
+    s = insertTimedLineAt ("[00:01.00]First\n   \n[00:05.00]Third", 17, 3.0, caret);
+    CHECK (s == "[00:01.00]First\n[00:03.00]\n[00:05.00]Third" && caret == 26);
+
+    // Find active line offset in raw LRC
+    const std::string raw = "[ti:Song]\n[00:05.00]One\n[00:10.00]Two\n[00:20.00]Three";
+    CHECK (findLineOffsetAtTime (raw, 0.0) == 0);
+    CHECK (findLineOffsetAtTime (raw, 6.0) == raw.find ("[00:05.00]"));
+    CHECK (findLineOffsetAtTime (raw, 10.0) == raw.find ("[00:10.00]"));
+    CHECK (findLineOffsetAtTime (raw, 99.0) == raw.find ("[00:20.00]"));
+}
+
 int main()
 {
+    testEditorOps();
     testPlaylist();
     testJson();
     testTimestamps();

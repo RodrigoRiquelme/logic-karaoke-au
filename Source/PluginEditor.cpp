@@ -8,16 +8,49 @@ KaraokeEditor::KaraokeEditor (KaraokeProcessor& p)
     view_.setFontScale (proc_.getFontScale());
     addAndMakeVisible (view_);
 
-    for (auto* b : { &loadBtn_, &pasteBtn_, &saveBtn_, &tapSyncBtn_, &tapFromBtn_, &tapBtn_, &undoBtn_ })
+    for (auto* b : { &loadBtn_, &pasteBtn_, &saveBtn_, &editBtn_, &tapSyncBtn_, &tapFromBtn_, &tapBtn_, &undoBtn_,
+                     &editDoneBtn_, &editCancelBtn_, &insertLineBtn_, &stampLineBtn_, &editTapBtn_ })
     {
         addAndMakeVisible (b);
         b->setWantsKeyboardFocus (false);
     }
     tapBtn_.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff1f7a73));
+    editDoneBtn_.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff1f7a73));
+    insertLineBtn_.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff3a3260));
 
-    loadBtn_.onClick    = [this] { loadFile(); };
-    saveBtn_.onClick    = [this] { saveFile(); };
-    pasteBtn_.onClick   = [this] { pasteLyrics(); };
+    lyricEditor_.setMultiLine (true, false);
+    lyricEditor_.setReturnKeyStartsNewLine (true);
+    lyricEditor_.setScrollbarsShown (true);
+    lyricEditor_.setCaretVisible (true);
+    lyricEditor_.setPopupMenuEnabled (true);
+    lyricEditor_.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 15.0f, juce::Font::plain)));
+    lyricEditor_.setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xff0f0d1e));
+    lyricEditor_.setColour (juce::TextEditor::textColourId, juce::Colour (0xffe8e6f0));
+    lyricEditor_.setColour (juce::TextEditor::highlightColourId, juce::Colour (0xff3a3260));
+    lyricEditor_.setColour (juce::TextEditor::outlineColourId, juce::Colour (0xff2a2640));
+    lyricEditor_.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colour (0xff4fd1c5));
+    lyricEditor_.setTextToShowWhenEmpty (
+        "Write lyrics here (plain text or [mm:ss.xx] lines).\n"
+        "Use '+ Line' (Cmd+Return) to add a line at Logic's playhead, or 'Stamp' (Cmd+T) to time the current line.\n"
+        "Or write plain lyrics and click 'Tap Sync' to tap the rhythm while the song plays.",
+        juce::Colour (0xff6e6a85));
+    lyricEditor_.addKeyListener (this);
+    addChildComponent (lyricEditor_);
+
+    loadBtn_.onClick       = [this] { loadFile(); };
+    saveBtn_.onClick       = [this] { saveFile(); };
+    pasteBtn_.onClick      = [this] { pasteLyrics(); };
+    editBtn_.onClick       = [this] { enterEditMode(); };
+    editDoneBtn_.onClick   = [this] { finishEditMode (false); };
+    editCancelBtn_.onClick = [this] { cancelEditMode(); };
+    insertLineBtn_.onClick = [this] { editorInsertTimedLine(); };
+    stampLineBtn_.onClick  = [this] { editorStampLine(); };
+    editTapBtn_.onClick    = [this] { finishEditMode (true); };
+    editBtn_.setTooltip ("Edit lyrics or write new lines directly");
+    insertLineBtn_.setTooltip ("Insert a new line at Logic's playhead (Cmd+Return)");
+    stampLineBtn_.setTooltip ("Stamp the current line with Logic's playhead time (Cmd+T)");
+    editTapBtn_.setTooltip ("Save your text and start Tap Sync right away");
+    editDoneBtn_.setTooltip ("Apply changes and return to karaoke view (Cmd+S)");
     tapSyncBtn_.onClick = [this] { toggleTapSync(); };
     tapFromBtn_.onClick = [this] { tapFromHere(); };
     earlierBtn_.onClick = [this] { restartTapFrom (tapFirstTarget_ - 1); };
@@ -42,7 +75,16 @@ KaraokeEditor::KaraokeEditor (KaraokeProcessor& p)
     offsetSlider_.setValue (proc_.model().userOffset(), juce::dontSendNotification);
     offsetSlider_.onValueChange = [this]
     {
-        if (proc_.isPlaylistMode()) applySectionOffset();
+        if (editing_)
+    {
+        const auto mmss = juce::String (karaoke::formatTimestamp (proc_.lyricTimeNow())).dropLastCharacters (3);
+        const auto insLabel = "+ Line " + juce::String (juce::CharPointer_UTF8 ("\xe2\x96\xb6 ")) + mmss;
+        const auto stLabel  = "Stamp "  + juce::String (juce::CharPointer_UTF8 ("\xe2\x96\xb6 ")) + mmss;
+        if (insertLineBtn_.getButtonText() != insLabel) insertLineBtn_.setButtonText (insLabel);
+        if (stampLineBtn_.getButtonText() != stLabel)   stampLineBtn_.setButtonText (stLabel);
+    }
+
+    if (proc_.isPlaylistMode()) applySectionOffset();
         else proc_.setUserOffset (offsetSlider_.getValue());
     };
 
@@ -117,6 +159,7 @@ KaraokeEditor::KaraokeEditor (KaraokeProcessor& p)
 
 KaraokeEditor::~KaraokeEditor()
 {
+    lyricEditor_.removeKeyListener (this);
     proc_.removeChangeListener (this);
 }
 
@@ -132,8 +175,9 @@ void KaraokeEditor::resized()
     remoteToggle_.setBounds (top.removeFromLeft (80));
     remoteUrl_.setBounds (top.removeFromLeft (juce::jmin (230, juce::jmax (0, top.getWidth() - 330))));
 
-    const bool playlist = proc_.isPlaylistMode();
-    playlistToggle_.setBounds (top.removeFromRight (80));
+    const bool playlist = proc_.isPlaylistMode() && ! editing_;
+    playlistToggle_.setVisible (! editing_);
+    if (! editing_) playlistToggle_.setBounds (top.removeFromRight (80));
     for (auto* c : std::initializer_list<juce::Component*> { &rippleToggle_, &pasteAtBtn_, &plUndoBtn_, &renameBtn_ })
         c->setVisible (playlist);
     if (playlist)
@@ -146,14 +190,23 @@ void KaraokeEditor::resized()
     auto bar = r.removeFromBottom (40).reduced (6);
 
     const bool tapping = recorder_.isActive();
-    for (auto* b : { &loadBtn_, &pasteBtn_, &saveBtn_ })
+    const bool normal = ! tapping && ! editing_;
+
+    for (auto* b : { &loadBtn_, &pasteBtn_, &saveBtn_, &editBtn_ })
+        b->setVisible (normal);
+    if (normal)
     {
-        b->setVisible (! tapping);
-        if (! tapping) b->setBounds (bar.removeFromLeft (84).reduced (2, 0));
+        loadBtn_.setBounds (bar.removeFromLeft (78).reduced (2, 0));
+        pasteBtn_.setBounds (bar.removeFromLeft (64).reduced (2, 0));
+        saveBtn_.setBounds (bar.removeFromLeft (78).reduced (2, 0));
+        editBtn_.setBounds (bar.removeFromLeft (56).reduced (2, 0));
     }
-    tapSyncBtn_.setBounds (bar.removeFromLeft (92).reduced (2, 0));
-    tapFromBtn_.setVisible (! tapping);
-    if (! tapping) tapFromBtn_.setBounds (bar.removeFromLeft (106).reduced (2, 0));
+
+    tapSyncBtn_.setVisible (! editing_);
+    if (! editing_) tapSyncBtn_.setBounds (bar.removeFromLeft (86).reduced (2, 0));
+    tapFromBtn_.setVisible (normal);
+    if (normal) tapFromBtn_.setBounds (bar.removeFromLeft (104).reduced (2, 0));
+
     tapBtn_.setVisible (tapping);
     undoBtn_.setVisible (tapping);
     if (tapping)
@@ -171,13 +224,32 @@ void KaraokeEditor::resized()
         laterBtn_.setBounds (bar.removeFromLeft (40).reduced (2, 0));
     }
 
-    status_.setBounds (bar.removeFromRight (130));
-    fontSlider_.setBounds (bar.removeFromRight (80));
-    fontLabel_.setBounds (bar.removeFromRight (36));
-    offsetSlider_.setBounds (bar.removeFromRight (juce::jmin (200, juce::jmax (100, bar.getWidth() - 50))));
-    offsetLabel_.setBounds (bar.removeFromRight (48));
+    for (auto* b : { &editDoneBtn_, &editCancelBtn_, &insertLineBtn_, &stampLineBtn_, &editTapBtn_ })
+        b->setVisible (editing_);
+    if (editing_)
+    {
+        editDoneBtn_.setBounds (bar.removeFromLeft (68).reduced (2, 0));
+        editCancelBtn_.setBounds (bar.removeFromLeft (68).reduced (2, 0));
+        insertLineBtn_.setBounds (bar.removeFromLeft (126).reduced (2, 0));
+        stampLineBtn_.setBounds (bar.removeFromLeft (106).reduced (2, 0));
+        editTapBtn_.setBounds (bar.removeFromLeft (86).reduced (2, 0));
+    }
 
+    status_.setBounds (bar.removeFromRight (118));
+    for (auto* c : std::initializer_list<juce::Component*> { &fontSlider_, &fontLabel_, &offsetSlider_, &offsetLabel_ })
+        c->setVisible (! editing_);
+    if (! editing_)
+    {
+        fontSlider_.setBounds (bar.removeFromRight (76));
+        fontLabel_.setBounds (bar.removeFromRight (34));
+        offsetSlider_.setBounds (bar.removeFromRight (juce::jmin (190, juce::jmax (100, bar.getWidth() - 46))));
+        offsetLabel_.setBounds (bar.removeFromRight (44));
+    }
+
+    view_.setVisible (! editing_);
+    lyricEditor_.setVisible (editing_);
     view_.setBounds (r);
+    lyricEditor_.setBounds (r.reduced (6, 2));
 }
 
 bool KaraokeEditor::keyPressed (const juce::KeyPress& key)
@@ -193,12 +265,136 @@ bool KaraokeEditor::keyPressed (const juce::KeyPress& key)
             if (key == juce::KeyPress::downKey) { restartTapFrom (tapFirstTarget_ + 1); return true; }
         }
     }
-    if (! undoStack_.empty() && key == juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0))
+    if (! editing_ && ! undoStack_.empty() && key == juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0))
     {
         undoPlaylist();
         return true;
     }
     return false;
+}
+
+bool KaraokeEditor::keyPressed (const juce::KeyPress& key, juce::Component* source)
+{
+    if (! editing_ || source != &lyricEditor_)
+        return false;
+
+    if (key == juce::KeyPress (juce::KeyPress::returnKey, juce::ModifierKeys::commandModifier, 0))
+    {
+        editorInsertTimedLine();
+        return true;
+    }
+    if (key == juce::KeyPress ('t', juce::ModifierKeys::commandModifier, 0))
+    {
+        editorStampLine();
+        return true;
+    }
+    if (key == juce::KeyPress ('s', juce::ModifierKeys::commandModifier, 0))
+    {
+        finishEditMode (false);
+        return true;
+    }
+    return false;
+}
+
+void KaraokeEditor::enterEditMode()
+{
+    if (recorder_.isActive() || editing_) return;
+
+    editing_ = true;
+    const auto text = proc_.getLrcText().isNotEmpty() ? proc_.getLrcText() : plainText_;
+    lyricEditor_.setText (text, false);
+
+    if (proc_.getLrcText().isNotEmpty())
+    {
+        const auto utf8 = text.toStdString();
+        const auto byteOffset = karaoke::findLineOffsetAtTime (utf8, proc_.lyricTimeNow());
+        const int charOffset = juce::String::fromUTF8 (utf8.c_str(), (int) byteOffset).length();
+        lyricEditor_.setCaretPosition (charOffset);
+    }
+    else
+    {
+        lyricEditor_.moveCaretToEnd();
+    }
+
+    refreshButtons();
+    lyricEditor_.grabKeyboardFocus();
+}
+
+void KaraokeEditor::finishEditMode (bool startTapSync)
+{
+    if (! editing_) return;
+    const auto text = lyricEditor_.getText();
+    editing_ = false;
+
+    if (text.trim().isEmpty())
+    {
+        if (proc_.getLrcText().isNotEmpty())
+        {
+            pushUndo (proc_.getLrcText());
+            proc_.setLrcText ({});
+        }
+        plainText_.clear();
+        rebaseSection();
+    }
+    else if (karaoke::looksLikeLrc (text.toStdString()))
+    {
+        plainText_.clear();
+        if (text != proc_.getLrcText())
+            pushUndo (proc_.getLrcText());
+        proc_.setLrcText (text);
+
+        bool hasHeaders = false;
+        for (const auto& l : proc_.model().lyrics().lines)
+            hasHeaders = hasHeaders || karaoke::isHeaderText (l.text);
+        if (hasHeaders && ! proc_.isPlaylistMode())
+            setPlaylistMode (true);
+        else
+            rebaseSection();
+    }
+    else
+    {
+        plainText_ = text;
+    }
+
+    refreshButtons();
+    if (startTapSync)
+        toggleTapSync();
+    else
+        grabKeyboardFocus();
+}
+
+void KaraokeEditor::cancelEditMode()
+{
+    if (! editing_) return;
+    editing_ = false;
+    refreshButtons();
+    grabKeyboardFocus();
+}
+
+void KaraokeEditor::editorInsertTimedLine()
+{
+    if (! editing_) return;
+    const auto text = lyricEditor_.getText();
+    const int caret = lyricEditor_.getCaretPosition();
+    const size_t bytePos = text.substring (0, caret).getNumBytesAsUTF8();
+    size_t newBytePos = 0;
+    const auto updated = karaoke::insertTimedLineAt (text.toStdString(), bytePos, proc_.lyricTimeNow(), newBytePos);
+    lyricEditor_.setText (juce::String::fromUTF8 (updated.c_str()), false);
+    lyricEditor_.setCaretPosition (juce::String::fromUTF8 (updated.c_str(), (int) newBytePos).length());
+    lyricEditor_.grabKeyboardFocus();
+}
+
+void KaraokeEditor::editorStampLine()
+{
+    if (! editing_) return;
+    const auto text = lyricEditor_.getText();
+    const int caret = lyricEditor_.getCaretPosition();
+    const size_t bytePos = text.substring (0, caret).getNumBytesAsUTF8();
+    size_t newBytePos = 0;
+    const auto updated = karaoke::stampLineAt (text.toStdString(), bytePos, proc_.lyricTimeNow(), newBytePos);
+    lyricEditor_.setText (juce::String::fromUTF8 (updated.c_str()), false);
+    lyricEditor_.setCaretPosition (juce::String::fromUTF8 (updated.c_str(), (int) newBytePos).length());
+    lyricEditor_.grabKeyboardFocus();
 }
 
 void KaraokeEditor::timerCallback()
@@ -212,6 +408,15 @@ void KaraokeEditor::timerCallback()
         status_.setText (s, juce::dontSendNotification);
     status_.setTooltip ("Logic processes this track " + juce::String (juce::roundToInt (proc_.getProcessingAheadSeconds() * 1000.0))
                         + " ms ahead of playback (compensated)");
+
+    if (editing_)
+    {
+        const auto mmss = juce::String (karaoke::formatTimestamp (proc_.lyricTimeNow())).dropLastCharacters (3);
+        const auto insLabel = "+ Line " + juce::String (juce::CharPointer_UTF8 ("\xe2\x96\xb6 ")) + mmss;
+        const auto stLabel  = "Stamp "  + juce::String (juce::CharPointer_UTF8 ("\xe2\x96\xb6 ")) + mmss;
+        if (insertLineBtn_.getButtonText() != insLabel) insertLineBtn_.setButtonText (insLabel);
+        if (stampLineBtn_.getButtonText() != stLabel)   stampLineBtn_.setButtonText (stLabel);
+    }
 
     if (proc_.isPlaylistMode())
     {
@@ -268,6 +473,15 @@ void KaraokeEditor::rebaseSection()
     sectionBase_ = proc_.getLrcText();
     sectionIdx_ = currentSectionIndex();
     sectionEditPushed_ = false;
+    if (editing_)
+    {
+        const auto mmss = juce::String (karaoke::formatTimestamp (proc_.lyricTimeNow())).dropLastCharacters (3);
+        const auto insLabel = "+ Line " + juce::String (juce::CharPointer_UTF8 ("\xe2\x96\xb6 ")) + mmss;
+        const auto stLabel  = "Stamp "  + juce::String (juce::CharPointer_UTF8 ("\xe2\x96\xb6 ")) + mmss;
+        if (insertLineBtn_.getButtonText() != insLabel) insertLineBtn_.setButtonText (insLabel);
+        if (stampLineBtn_.getButtonText() != stLabel)   stampLineBtn_.setButtonText (stLabel);
+    }
+
     if (proc_.isPlaylistMode())
         offsetSlider_.setValue (0.0, juce::dontSendNotification);
     updateOffsetLabel();
@@ -440,6 +654,7 @@ void KaraokeEditor::refreshButtons()
     plUndoBtn_.setEnabled (! undoStack_.empty());
     saveBtn_.setEnabled (proc_.getLrcText().isNotEmpty());
     tapFromBtn_.setEnabled (! proc_.model().lyrics().empty());
+    view_.setHasDraft (plainText_.trim().isNotEmpty());
     resized();
     view_.repaint();
 }
@@ -449,7 +664,16 @@ void KaraokeEditor::ingestText (const juce::String& text, const juce::String& so
     if (karaoke::looksLikeLrc (text.toStdString()))
     {
         plainText_.clear();
-        if (proc_.isPlaylistMode())
+        if (editing_)
+    {
+        const auto mmss = juce::String (karaoke::formatTimestamp (proc_.lyricTimeNow())).dropLastCharacters (3);
+        const auto insLabel = "+ Line " + juce::String (juce::CharPointer_UTF8 ("\xe2\x96\xb6 ")) + mmss;
+        const auto stLabel  = "Stamp "  + juce::String (juce::CharPointer_UTF8 ("\xe2\x96\xb6 ")) + mmss;
+        if (insertLineBtn_.getButtonText() != insLabel) insertLineBtn_.setButtonText (insLabel);
+        if (stampLineBtn_.getButtonText() != stLabel)   stampLineBtn_.setButtonText (stLabel);
+    }
+
+    if (proc_.isPlaylistMode())
             pushUndo (proc_.getLrcText());
         proc_.setLrcText (text);
 

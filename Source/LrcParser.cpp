@@ -241,4 +241,86 @@ bool looksLikeLrc (const std::string& text)
     return ! parseLrc (text).empty();
 }
 
+std::string stampLineAt (const std::string& text, size_t bytePos, double seconds, size_t& outBytePos)
+{
+    bytePos = std::min (bytePos, text.size());
+    size_t lineStart = text.rfind ('\n', bytePos > 0 ? bytePos - 1 : 0);
+    lineStart = (bytePos == 0 || lineStart == std::string::npos) ? 0 : lineStart + 1;
+
+    const std::string tag = "[" + formatTimestamp (seconds) + "]";
+
+    // Check if the line starts with a valid [mm:ss...] timestamp.
+    size_t replaceLen = 0;
+    if (lineStart < text.size() && text[lineStart] == '[')
+    {
+        const auto close = text.find (']', lineStart);
+        double dummy = 0.0;
+        if (close != std::string::npos && parseTimestamp (text.substr (lineStart + 1, close - lineStart - 1), dummy))
+            replaceLen = close - lineStart + 1;
+    }
+
+    std::string out = text;
+    out.replace (lineStart, replaceLen, tag);
+
+    if (bytePos <= lineStart + replaceLen)
+        outBytePos = lineStart + tag.size();
+    else
+        outBytePos = bytePos + tag.size() - replaceLen;
+    return out;
+}
+
+std::string insertTimedLineAt (const std::string& text, size_t bytePos, double seconds, size_t& outBytePos)
+{
+    bytePos = std::min (bytePos, text.size());
+    size_t lineStart = text.rfind ('\n', bytePos > 0 ? bytePos - 1 : 0);
+    lineStart = (bytePos == 0 || lineStart == std::string::npos) ? 0 : lineStart + 1;
+    size_t lineEnd = text.find ('\n', lineStart);
+    if (lineEnd == std::string::npos) lineEnd = text.size();
+
+    const std::string tag = "[" + formatTimestamp (seconds) + "]";
+    std::string out = text;
+
+    if (trim (text.substr (lineStart, lineEnd - lineStart)).empty())
+    {
+        out.replace (lineStart, lineEnd - lineStart, tag);
+        outBytePos = lineStart + tag.size();
+    }
+    else
+    {
+        const std::string ins = "\n" + tag;
+        out.insert (lineEnd, ins);
+        outBytePos = lineEnd + ins.size();
+    }
+    return out;
+}
+
+size_t findLineOffsetAtTime (const std::string& text, double lyricSeconds)
+{
+    size_t bestOffset = 0;
+    double bestTime = -1.0;
+    size_t pos = 0;
+
+    while (pos < text.size())
+    {
+        size_t end = text.find ('\n', pos);
+        if (end == std::string::npos) end = text.size();
+
+        if (text[pos] == '[')
+        {
+            const auto close = text.find (']', pos);
+            double t = 0.0;
+            if (close != std::string::npos && close < end && parseTimestamp (text.substr (pos + 1, close - pos - 1), t))
+            {
+                if (t <= lyricSeconds && t >= bestTime)
+                {
+                    bestTime = t;
+                    bestOffset = pos;
+                }
+            }
+        }
+        pos = end < text.size() ? end + 1 : text.size();
+    }
+    return bestOffset;
+}
+
 } // namespace karaoke
