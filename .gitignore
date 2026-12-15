@@ -23,3 +23,12 @@ DerivedData/
 
 # macOS
 .DS_Store
+
+# Signing & notarization secrets (never commit!)
+secrets/
+*.p12
+*.p8
+*.cer
+*.certSigningRequest
+*.key
+*.pem
