@@ -19,7 +19,7 @@ brew install cmake
 cmake -B build -G Xcode
 cmake --build build --config Release --target KaraokeLyrics_AU   # auto-copies to ~/Library/Audio/Plug-Ins/Components
 ./build/Release/karaoke_tests 2>/dev/null || cmake --build build --config Release --target karaoke_tests
-auval -v aumi Krok Rodr
+auval -v aumi Krok Gmln
 ```
 
 ## Use in Logic
