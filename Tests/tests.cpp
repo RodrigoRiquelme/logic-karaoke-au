@@ -2,6 +2,7 @@
 #include "LrcParser.h"
 #include "LyricsModel.h"
 #include "Playlist.h"
+#include "QrCode.h"
 #include "RemoteJson.h"
 #include "TapSyncRecorder.h"
 
@@ -344,8 +345,23 @@ static void testEditorOps()
     CHECK (findLineOffsetAtTime (raw, 99.0) == raw.find ("[00:20.00]"));
 }
 
+static void testQr()
+{
+    CHECK (encodeQr ("").empty());
+    CHECK (encodeQr (std::string (200, 'a')).empty());
+
+    // Version 1 (<=17 bytes), Version 2 (<=32 bytes), Version 3 (<=53 bytes), Version 6 (2-block, >106 bytes)
+    const auto q1 = encodeQr ("http://1.2.3.4:80");
+    CHECK (q1.size == 21 && q1.modules.size() == 21 * 21);
+    const auto q2 = encodeQr ("http://192.168.88.33:8765");
+    CHECK (q2.size == 25 && q2.at (0, 0) && q2.at (3, 3) && ! q2.at (1, 1) && q2.at (8, 25 - 8));
+    CHECK (encodeQr ("http://my-macbook-pro-studio.local:8765/index.html").size == 29);
+    CHECK (encodeQr (std::string (120, 'x')).size == 41);
+}
+
 int main()
 {
+    testQr();
     testEditorOps();
     testPlaylist();
     testJson();

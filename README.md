@@ -1,11 +1,11 @@
-# Karaoke Lyrics — Audio Unit for Logic Pro
+# Karaoke Lyrics — AU & VST3 Plugin for Logic Pro and DAWs
 
-MIDI FX plugin that shows `.lrc` lyrics karaoke-style, synced to Logic's playhead.
+MIDI FX plugin (Audio Unit + VST3) that shows `.lrc` lyrics karaoke-style, synced to your DAW's playhead.
 
 ## Install (pre-built)
-1. Download `KaraokeLyrics-AU-macOS-<version>.zip` from the GitHub **Releases** page and unzip it.
-2. Double-click **Install.command** (first time: right-click → Open, since it isn't notarized).
-3. Restart Logic Pro. The plugin is a universal binary (Apple Silicon + Intel), macOS 11+.
+1. Download `KaraokeLyrics-macOS-<version>.zip` from the GitHub **Releases** page and unzip it.
+2. Double-click **Install.command** (first time: right-click → Open if unsigned). It installs both the **AU** (Logic Pro) and **VST3** (Ableton Live, Reaper, Cubase, etc.).
+3. Restart your DAW. Universal binary (Apple Silicon + Intel), macOS 11+.
 
 ## Release a new version
 ```bash
@@ -17,14 +17,14 @@ git tag v0.2.0 && git push --tags  # CI builds and attaches the zip to a GitHub 
 ```bash
 brew install cmake
 cmake -B build -G Xcode
-cmake --build build --config Release --target KaraokeLyrics_AU   # auto-copies to ~/Library/Audio/Plug-Ins/Components
+cmake --build build --config Release --target KaraokeLyrics_AU KaraokeLyrics_VST3   # auto-copies AU & VST3 to ~/Library/Audio/Plug-Ins
 ./build/Release/karaoke_tests 2>/dev/null || cmake --build build --config Release --target karaoke_tests
 auval -v aumi Krok Gmln
 ```
 
 ## Use in Logic
 1. Any software-instrument track → **MIDI FX** slot → *Gamelena → Karaoke Lyrics*.
-2. **Load .lrc**, **Paste**, or click **Edit** to write lyrics from scratch. Lyrics are saved inside the Logic project.
+2. **Load .lrc**, **Paste**, **drag-and-drop** a `.lrc`/`.txt` file onto the window, or click **Edit** to write lyrics from scratch. Lyrics are saved inside the Logic project.
    In **Edit** mode: use **+ Line ▶** (`Cmd+Return`) to add a new timestamped line at Logic's playhead, **Stamp ▶** (`Cmd+T`) to time the current line, or type plain lyrics and click **Tap Sync** right away. **Done** (`Cmd+S`) applies changes (undoable with `Cmd+Z`).
 3. Scroll (wheel/trackpad) over the lyrics to browse; Logic is not moved. Click **Follow playhead** or press play to return.
 4. **Offset** shifts lyrics (positive = earlier). **Size** scales the text. The window is resizable.
@@ -43,7 +43,7 @@ Tick **Playlist** (top-right) to build one LRC out of several songs:
 - **Tap Sync** retimes just the current song (stopping early keeps the untapped lines). With plain text pasted, it adds a new song at the playhead. **Save .lrc** exports the whole playlist; loading it again restores the songs.
 
 ## iPad / iPhone view
-With **Remote** ticked (top-left of the plugin), open the address shown (e.g. `http://192.168.1.20:8765`)
+With **Remote** ticked (top-left of the plugin), click **QR** to scan the code with your iPad/iPhone camera, or open the address shown (e.g. `http://192.168.1.20:8765`)
 in Safari on a device on the same Wi-Fi. Click the address in the plugin to copy it. Each plugin instance uses the next free
 port (8765–8774). Tip: Share → *Add to Home Screen* gives a full-screen view. The first time, macOS may ask
 whether Logic can accept incoming network connections — allow it.

@@ -60,7 +60,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: KaraokeLyrics-AU-macOS
+          name: KaraokeLyrics-macOS
           path: dist/*.zip
 
       - name: Publish release

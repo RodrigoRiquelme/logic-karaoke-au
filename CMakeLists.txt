@@ -13,7 +13,8 @@ add_library(karaoke_core STATIC
     Source/LyricsModel.cpp
     Source/TapSyncRecorder.cpp
     Source/RemoteJson.cpp
-    Source/Playlist.cpp)
+    Source/Playlist.cpp
+    Source/QrCode.cpp)
 target_include_directories(karaoke_core PUBLIC Source)
 set_target_properties(karaoke_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
@@ -48,7 +49,7 @@ if(KARAOKE_BUILD_PLUGIN)
         COPY_PLUGIN_AFTER_BUILD ${KARAOKE_COPY_PLUGIN}
         PLUGIN_MANUFACTURER_CODE Gmln
         PLUGIN_CODE Krok
-        FORMATS AU)
+        FORMATS AU VST3)
 
     target_sources(KaraokeLyrics PRIVATE
         Source/PluginProcessor.cpp

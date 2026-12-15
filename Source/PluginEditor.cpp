@@ -1,4 +1,63 @@
 #include "PluginEditor.h"
+#include "QrCode.h"
+
+namespace
+{
+class QrPopup : public juce::Component
+{
+public:
+    explicit QrPopup (const juce::String& url)
+        : url_ (url), qr_ (karaoke::encodeQr (url.toStdString()))
+    {
+        setSize (240, 276);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (juce::Colour (0xff15122a));
+        const int pad = 14;
+        const int box = getWidth() - 2 * pad;
+        const auto qrArea = juce::Rectangle<int> (pad, pad, box, box);
+
+        g.setColour (juce::Colours::white);
+        g.fillRoundedRectangle (qrArea.toFloat(), 8.0f);
+
+        if (! qr_.empty())
+        {
+            const int quiet = 2;
+            const int total = qr_.size + 2 * quiet;
+            const int cell = juce::jmax (1, box / total);
+            const int drawSize = cell * total;
+            const int ox = qrArea.getX() + (box - drawSize) / 2;
+            const int oy = qrArea.getY() + (box - drawSize) / 2;
+
+            g.setColour (juce::Colours::black);
+            for (int y = 0; y < qr_.size; ++y)
+                for (int x = 0; x < qr_.size; ++x)
+                    if (qr_.at (x, y))
+                        g.fillRect (ox + (x + quiet) * cell, oy + (y + quiet) * cell, cell, cell);
+        }
+
+        auto footer = getLocalBounds().removeFromBottom (getHeight() - qrArea.getBottom()).reduced (8, 4);
+        g.setColour (juce::Colour (0xff4fd1c5));
+        g.setFont (juce::Font (juce::FontOptions (12.5f, juce::Font::bold)));
+        g.drawText (url_, footer.removeFromTop (18), juce::Justification::centred, true);
+        g.setColour (juce::Colour (0xffe8e6f0).withAlpha (0.65f));
+        g.setFont (juce::Font (juce::FontOptions (11.5f, juce::Font::plain)));
+        g.drawText ("Scan with iPad / iPhone camera", footer, juce::Justification::centred, true);
+    }
+
+private:
+    juce::String url_;
+    karaoke::QrCode qr_;
+};
+
+bool isLyricsFile (const juce::String& path)
+{
+    const auto lower = path.toLowerCase();
+    return lower.endsWith (".lrc") || lower.endsWith (".txt");
+}
+} // namespace
 
 KaraokeEditor::KaraokeEditor (KaraokeProcessor& p)
     : AudioProcessorEditor (p), proc_ (p)
@@ -122,6 +181,12 @@ KaraokeEditor::KaraokeEditor (KaraokeProcessor& p)
     };
     addAndMakeVisible (remoteToggle_);
     addAndMakeVisible (remoteUrl_);
+    qrBtn_.setTooltip ("Show a scannable QR code for iPad / iPhone");
+    qrBtn_.setWantsKeyboardFocus (false);
+    qrBtn_.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff2a2640));
+    qrBtn_.setColour (juce::TextButton::textColourOffId, juce::Colour (0xff4fd1c5));
+    qrBtn_.onClick = [this] { showQrPopup(); };
+    addAndMakeVisible (qrBtn_);
     refreshRemote();
 
     playlistToggle_.setTooltip ("Playlist mode: paste several songs into one LRC and adjust each song separately");
@@ -168,12 +233,73 @@ void KaraokeEditor::paint (juce::Graphics& g)
     g.fillAll (juce::Colour (0xff0d0c18));
 }
 
+void KaraokeEditor::paintOverChildren (juce::Graphics& g)
+{
+    if (! draggingFile_) return;
+    auto area = getLocalBounds().reduced (10);
+    g.setColour (juce::Colour (0xff0d0c18).withAlpha (0.82f));
+    g.fillRoundedRectangle (area.toFloat(), 10.0f);
+    g.setColour (juce::Colour (0xff4fd1c5));
+    g.drawRoundedRectangle (area.toFloat(), 10.0f, 2.5f);
+    g.setFont (juce::Font (juce::FontOptions (20.0f, juce::Font::bold)));
+    g.drawText ("Drop .lrc or .txt file to load", area, juce::Justification::centred);
+}
+
+bool KaraokeEditor::isInterestedInFileDrag (const juce::StringArray& files)
+{
+    for (const auto& f : files)
+        if (isLyricsFile (f)) return true;
+    return false;
+}
+
+void KaraokeEditor::fileDragEnter (const juce::StringArray&, int, int)
+{
+    draggingFile_ = true;
+    repaint();
+}
+
+void KaraokeEditor::fileDragExit (const juce::StringArray&)
+{
+    draggingFile_ = false;
+    repaint();
+}
+
+void KaraokeEditor::filesDropped (const juce::StringArray& files, int, int)
+{
+    draggingFile_ = false;
+    repaint();
+    if (recorder_.isActive()) return;
+    if (editing_) cancelEditMode();
+    for (const auto& path : files)
+    {
+        if (isLyricsFile (path))
+        {
+            const juce::File f (path);
+            if (f.existsAsFile())
+            {
+                ingestText (f.loadFileAsString(), f.getFileName());
+                return;
+            }
+        }
+    }
+}
+
+void KaraokeEditor::showQrPopup()
+{
+    const auto url = proc_.getRemoteUrl();
+    if (url.isEmpty()) return;
+    juce::CallOutBox::launchAsynchronously (std::make_unique<QrPopup> (url), qrBtn_.getScreenBounds(), nullptr);
+}
+
 void KaraokeEditor::resized()
 {
     auto r = getLocalBounds();
     auto top = r.removeFromTop (26).reduced (6, 2);
     remoteToggle_.setBounds (top.removeFromLeft (80));
-    remoteUrl_.setBounds (top.removeFromLeft (juce::jmin (230, juce::jmax (0, top.getWidth() - 330))));
+    const bool hasUrl = proc_.getRemoteUrl().isNotEmpty();
+    qrBtn_.setVisible (hasUrl);
+    if (hasUrl) qrBtn_.setBounds (top.removeFromLeft (38).reduced (2, 0));
+    remoteUrl_.setBounds (top.removeFromLeft (juce::jmin (220, juce::jmax (0, top.getWidth() - 330))));
 
     const bool playlist = proc_.isPlaylistMode() && ! editing_;
     playlistToggle_.setVisible (! editing_);
@@ -643,6 +769,7 @@ void KaraokeEditor::refreshRemote()
     remoteUrl_.setButtonText (url.isNotEmpty() ? url
                                                : (proc_.isRemoteEnabled() ? "Remote unavailable (ports busy)" : ""));
     remoteUrl_.setEnabled (url.isNotEmpty());
+    qrBtn_.setVisible (url.isNotEmpty());
 }
 
 void KaraokeEditor::refreshButtons()

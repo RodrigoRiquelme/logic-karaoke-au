@@ -7,6 +7,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 class KaraokeEditor : public juce::AudioProcessorEditor,
+                      public juce::FileDragAndDropTarget,
                       private juce::Timer,
                       private juce::ChangeListener,
                       private juce::KeyListener
@@ -16,8 +17,15 @@ public:
     ~KaraokeEditor() override;
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
+
+    // FileDragAndDropTarget
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void fileDragEnter (const juce::StringArray&, int, int) override;
+    void fileDragExit (const juce::StringArray&) override;
+    void filesDropped (const juce::StringArray& files, int, int) override;
 
 private:
     void timerCallback() override;
@@ -56,7 +64,10 @@ private:
     juce::Label offsetLabel_ { {}, "Offset" }, fontLabel_ { {}, "Size" }, status_;
     juce::ToggleButton remoteToggle_ { "Remote" };
     juce::TextButton remoteUrl_;  // click to copy URL
+    juce::TextButton qrBtn_ { "QR" };
+    bool draggingFile_ = false;
     void refreshRemote();
+    void showQrPopup();
 
     // Playlist mode
     juce::ToggleButton playlistToggle_ { "Playlist" }, rippleToggle_ { "Ripple" };
