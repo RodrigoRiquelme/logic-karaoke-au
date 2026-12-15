@@ -37,8 +37,8 @@ if(KARAOKE_BUILD_PLUGIN)
     FetchContent_MakeAvailable(JUCE)
 
     juce_add_plugin(KaraokeLyrics
-        COMPANY_NAME "Rodrigo"
-        BUNDLE_ID com.rodrigo.karaokelyrics
+        COMPANY_NAME "Gamelena"
+        BUNDLE_ID com.gamelena.karaokelyrics
         PRODUCT_NAME "Karaoke Lyrics"
         IS_SYNTH FALSE
         NEEDS_MIDI_INPUT TRUE

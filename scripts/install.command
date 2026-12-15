@@ -12,4 +12,4 @@ xattr -dr com.apple.quarantine "$DEST/Karaoke Lyrics.component" 2>/dev/null || t
 killall -9 AudioComponentRegistrar 2>/dev/null || true
 
 echo "Installed to $DEST"
-echo "Restart Logic Pro, then find it under MIDI FX > Rodrigo > Karaoke Lyrics."
+echo "Restart Logic Pro, then find it under MIDI FX > Gamelena > Karaoke Lyrics."
