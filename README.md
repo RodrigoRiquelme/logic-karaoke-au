@@ -1,13 +1,15 @@
 # Karaoke Lyrics — AU & VST3 Plugin for Logic Pro and DAWs
 
-MIDI FX plugin (Audio Unit + VST3) that shows `.lrc` lyrics karaoke-style, synced to your DAW's playhead.
+MIDI FX plugin (Audio Unit + VST3) that shows `.lrc` lyrics karaoke-style, synced to your DAW's playhead — with a wireless iPad/iPhone teleprompter, built-in songwriter editor, and playlist mode.
+
+[![Get Signed Installer (AU + VST3)](https://img.shields.io/badge/Download_Signed_Installer_(AU_%2B_VST3)-macOS_Universal-1f7a73?style=for-the-badge&logo=apple&logoColor=white)](https://buy.polar.sh/polar_cl_NFDcTICAYvad0ifYJNdFHRyxF7WS78T6BSYtX161g33)
 
 ![Karaoke Lyrics plugin in Logic Pro](docs/images/plugin-karaoke-view.jpg)
 
-## Install (pre-built)
-1. Download `KaraokeLyrics-macOS-<version>.zip` from the GitHub **Releases** page and unzip it.
-2. Double-click **Install.command** (first time: right-click → Open if unsigned). It installs both the **AU** (Logic Pro) and **VST3** (Ableton Live, Reaper, Cubase, etc.).
-3. Restart your DAW. Universal binary (Apple Silicon + Intel), macOS 11+.
+## Install (pre-built, signed & Apple-notarized)
+1. Get `KaraokeLyrics-macOS-<version>.zip` from [**Polar (Gamelena)**](https://buy.polar.sh/polar_cl_NFDcTICAYvad0ifYJNdFHRyxF7WS78T6BSYtX161g33) *(supports development and saves you from compiling from source)* and unzip it.
+2. Double-click **Install.command**. It installs both the **AU** (Logic Pro / MainStage) and **VST3** (Ableton Live, Reaper, Cubase, Studio One).
+3. Restart your DAW. Universal binary (Apple Silicon + Intel), macOS 11+, Apple-notarized.
 
 ## Release a new version
 ```bash
