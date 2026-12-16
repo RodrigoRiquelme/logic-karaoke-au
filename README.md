@@ -2,6 +2,8 @@
 
 MIDI FX plugin (Audio Unit + VST3) that shows `.lrc` lyrics karaoke-style, synced to your DAW's playhead.
 
+![Karaoke Lyrics plugin in Logic Pro](docs/images/plugin-karaoke-view.jpg)
+
 ## Install (pre-built)
 1. Download `KaraokeLyrics-macOS-<version>.zip` from the GitHub **Releases** page and unzip it.
 2. Double-click **Install.command** (first time: right-click → Open if unsigned). It installs both the **AU** (Logic Pro) and **VST3** (Ableton Live, Reaper, Cubase, etc.).
@@ -23,7 +25,9 @@ auval -v aumi Krok Gmln
 ```
 
 ## Use in Logic
-1. Any software-instrument track → **MIDI FX** slot → *Gamelena → Karaoke Lyrics*.
+1. Any software-instrument track → **MIDI FX** slot → *Audio Units → Gamelena → Karaoke Lyrics*.
+
+   ![Selecting Gamelena Karaoke Lyrics in Logic Pro MIDI FX](docs/images/logic-midi-fx-menu.jpg)
 2. **Load .lrc**, **Paste**, **drag-and-drop** a `.lrc`/`.txt` file onto the window, or click **Edit** to write lyrics from scratch. Lyrics are saved inside the Logic project.
    In **Edit** mode: use **+ Line ▶** (`Cmd+Return`) to add a new timestamped line at Logic's playhead, **Stamp ▶** (`Cmd+T`) to time the current line, or type plain lyrics and click **Tap Sync** right away. **Done** (`Cmd+S`) applies changes (undoable with `Cmd+Z`).
 3. Scroll (wheel/trackpad) over the lyrics to browse; Logic is not moved. Click **Follow playhead** or press play to return.
@@ -48,6 +52,10 @@ in Safari on a device on the same Wi-Fi. Click the address in the plugin to copy
 port (8765–8774). Tip: Share → *Add to Home Screen* gives a full-screen view. The first time, macOS may ask
 whether Logic can accept incoming network connections — allow it.
 Swipe (or scroll) the lyrics to browse without moving Logic; tap **Follow playhead** or press play to return.
+
+| Scan QR code from Logic | Live teleprompter on iPhone / iPad |
+| :---: | :---: |
+| <img src="docs/images/plugin-qr-code.jpg" alt="QR code popup in Logic Pro" width="460" /> | <img src="docs/images/iphone-remote-view.jpg" alt="Karaoke Lyrics on iPhone Safari" width="220" /> |
 
 Supports standard LRC, multiple timestamps per line, `[offset:]`, `[ti:]`, `[ar:]`, and enhanced word tags
 (`<mm:ss.xx>word`) for word-by-word highlighting.
