@@ -58,13 +58,11 @@ jobs:
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/notary_key.p8"
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: KaraokeLyrics-macOS
-          path: dist/*.zip
-
-      - name: Publish release
+      # Draft release is visible only to repo maintainers (not public), so you can download
+      # the signed & notarized zip and upload it to Polar without publishing it publicly.
+      - name: Create private draft release with signed zip
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          draft: true
           files: dist/*.zip

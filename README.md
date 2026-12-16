@@ -11,10 +11,10 @@ MIDI FX plugin (Audio Unit + VST3) that shows `.lrc` lyrics karaoke-style, synce
 2. Double-click **Install.command**. It installs both the **AU** (Logic Pro / MainStage) and **VST3** (Ableton Live, Reaper, Cubase, Studio One).
 3. Restart your DAW. Universal binary (Apple Silicon + Intel), macOS 11+, Apple-notarized.
 
-## Release a new version
+## Release a new version (maintainers)
 ```bash
-scripts/package.sh v0.2.0        # local: universal build + tests + dist/*.zip
-git tag v0.2.0 && git push --tags  # CI builds and attaches the zip to a GitHub Release
+scripts/package.sh v0.3.0        # local: universal build + tests + dist/*.zip
+git tag v0.3.0 && git push origin v0.3.0  # CI builds, signs & notarizes into a private draft release
 ```
 
 ## Build
